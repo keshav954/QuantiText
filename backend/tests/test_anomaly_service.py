@@ -206,3 +206,154 @@ async def test_closed_loop_pipeline_mocked():
     assert "Rapid stock depletion" in rec["root_cause"]
     assert "stockout" in rec["forecast_impact"].lower()
     assert rec["parameters"]["suggested_qty"] > 0
+
+
+@pytest.mark.asyncio
+async def test_alert_websocket_connection_manager_isolation():
+    """Verify AlertConnectionManager broadcasts alerts strictly to the matching org."""
+    from unittest.mock import AsyncMock
+
+    from app.api.anomaly import AlertConnectionManager
+
+    manager = AlertConnectionManager()
+    ws_org_a = AsyncMock()
+    ws_org_b = AsyncMock()
+
+    org_a = "11111111-1111-1111-1111-111111111111"
+    org_b = "22222222-2222-2222-2222-222222222222"
+
+    await manager.connect(org_a, ws_org_a)
+    await manager.connect(org_b, ws_org_b)
+
+    alert_payload = {"type": "new_alert", "id": "alert-1", "severity": "critical"}
+    sent_count = await manager.broadcast_to_org(org_a, alert_payload)
+
+    assert sent_count == 1
+    ws_org_a.send_json.assert_awaited_once_with(alert_payload)
+    ws_org_b.send_json.assert_not_awaited()
+
+    manager.disconnect(org_a, ws_org_a)
+    assert org_a not in manager._connections
+
+
+@pytest.mark.asyncio
+async def test_record_approval_outcome():
+    """Verify record_approval_outcome updates recommendation metadata and outcome table."""
+    import uuid
+    from unittest.mock import AsyncMock, MagicMock
+
+    from app.services.closed_loop_service import record_approval_outcome
+
+    db = AsyncMock()
+    user_id = uuid.uuid4()
+    org_id = uuid.uuid4()
+    rec_id = uuid.uuid4()
+    prod_id = uuid.uuid4()
+
+    mock_rec = {
+        "id": rec_id,
+        "org_id": org_id,
+        "product_id": prod_id,
+        "action_type": "reorder",
+        "parameters": {
+            "suggested_qty": 50,
+            "lead_time_days": 7,
+            "estimated_cost": 500.0,
+            "baseline_demand": 10.0,
+        },
+    }
+    res = MagicMock()
+    res.mappings = MagicMock(return_value=MagicMock(first=MagicMock(return_value=mock_rec)))
+    db.execute.return_value = res
+
+    success = await record_approval_outcome(
+        db, org_id=org_id, recommendation_id=rec_id, user_id=user_id
+    )
+    assert success is True
+    assert db.execute.call_count >= 2
+
+
+@pytest.mark.asyncio
+async def test_evaluate_recommendation_outcomes():
+    """Verify evaluate_recommendation_outcomes computes sales variance vs baseline."""
+    import uuid
+    from datetime import UTC, datetime, timedelta
+    from unittest.mock import AsyncMock, MagicMock
+
+    from app.services.closed_loop_service import evaluate_recommendation_outcomes
+
+    db = AsyncMock()
+    org_id = uuid.uuid4()
+    rec_id = uuid.uuid4()
+    prod_id = uuid.uuid4()
+
+    past_date = (datetime.now(UTC) - timedelta(days=10)).date().isoformat()
+    mock_row = {
+        "id": rec_id,
+        "org_id": org_id,
+        "product_id": prod_id,
+        "decided_at": past_date,
+        "parameters": {
+            "outcome": {
+                "status": "pending_lead_time",
+                "approval_date": past_date,
+                "evaluation_due_date": past_date,
+                "lead_time_days": 7,
+                "baseline_demand": 10.0,
+                "expected_impact": 500.0,
+            }
+        },
+    }
+
+    rec_res = MagicMock()
+    rec_res.mappings = MagicMock(return_value=MagicMock(all=MagicMock(return_value=[mock_row])))
+
+    sales_data = {
+        "days_count": 7,
+        "total_qty": 77,
+        "total_rev": 770.0,
+    }
+    sales_res = MagicMock()
+    sales_res.mappings = MagicMock(return_value=MagicMock(first=MagicMock(return_value=sales_data)))
+
+    db.execute.side_effect = [
+        rec_res,
+        sales_res,
+        MagicMock(),
+        MagicMock(),
+    ]
+
+    results = await evaluate_recommendation_outcomes(db, org_id=org_id, force=False)
+    assert len(results) == 1
+    assert results[0]["outcome"]["status"] == "evaluated"
+    assert results[0]["outcome"]["actual_sales_qty"] == 77
+    assert results[0]["outcome"]["sales_variance"] == 7.0
+
+
+@pytest.mark.asyncio
+async def test_outcome_evaluation_job():
+    """Verify the daily run_outcome_evaluation background job counts evaluated outcomes."""
+    from unittest.mock import AsyncMock, patch
+
+    from app.jobs.evaluate_outcomes import run_outcome_evaluation
+
+    mock_results = [
+        {"recommendation_id": "rec-1", "outcome": {"status": "evaluated"}},
+        {"recommendation_id": "rec-2", "outcome": {"status": "insufficient_data"}},
+    ]
+    with (
+        patch(
+            "app.jobs.evaluate_outcomes.evaluate_recommendation_outcomes",
+            new=AsyncMock(return_value=mock_results),
+        ),
+        patch("app.jobs.evaluate_outcomes.AsyncSessionLocal") as mock_session_local,
+    ):
+        mock_session = AsyncMock()
+        mock_session.__aenter__.return_value = mock_session
+        mock_session.__aexit__.return_value = None
+        mock_session_local.return_value = mock_session
+
+        res = await run_outcome_evaluation()
+        assert res["total"] == 2
+        assert res["evaluated"] == 1
+        assert res["insufficient_data"] == 1

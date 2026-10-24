@@ -222,7 +222,11 @@ export function AlertsPage() {
 
   // Real-time alerts WebSocket connection
   useEffect(() => {
-    const token = localStorage.getItem('access_token') || localStorage.getItem('token') || ''
+    const token =
+      localStorage.getItem('quantitext-token') ||
+      localStorage.getItem('access_token') ||
+      localStorage.getItem('token') ||
+      ''
     if (!token) return
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'

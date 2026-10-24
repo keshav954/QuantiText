@@ -127,12 +127,21 @@ class AutoProvider(LLMProvider):
                 task_type=task_type,
             )
 
-    async def generate_sql(self, question, *, schema_context, examples=None, dialect="postgresql"):
+    async def generate_sql(
+        self,
+        question,
+        *,
+        schema_context="",
+        glossary_context="",
+        examples=None,
+        dialect="postgresql",
+    ):
         provider = self._pick_provider(TaskType.SQL_GENERATION)
         try:
             return await provider.generate_sql(
                 question,
                 schema_context=schema_context,
+                glossary_context=glossary_context,
                 examples=examples,
                 dialect=dialect,
             )
@@ -149,6 +158,7 @@ class AutoProvider(LLMProvider):
                     return await fallback.generate_sql(
                         question,
                         schema_context=schema_context,
+                        glossary_context=glossary_context,
                         examples=examples,
                         dialect=dialect,
                     )
@@ -159,6 +169,7 @@ class AutoProvider(LLMProvider):
             return await self._fallback.generate_sql(
                 question,
                 schema_context=schema_context,
+                glossary_context=glossary_context,
                 examples=examples,
                 dialect=dialect,
             )

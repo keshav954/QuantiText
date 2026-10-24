@@ -73,7 +73,12 @@ jobs:
         run: pip install ".[dev,ml,llm]"
       - name: Run Alembic migrations
         run: alembic upgrade head
+      - name: Configure bi_readonly role password
+        run: |
+          PGPASSWORD=testpassword psql -h localhost -U quantitext -d quantitext_test -c "ALTER ROLE bi_readonly WITH LOGIN PASSWORD 'readonly_ci_password';"
       - name: Run tests
+        env:
+          DB_READONLY_URL: postgresql+asyncpg://bi_readonly:readonly_ci_password@localhost:5432/quantitext_test
         run: pytest -q
 
   stack-health-check:

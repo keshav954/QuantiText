@@ -96,8 +96,18 @@ class GeminiProvider(LLMProvider):
         prompt_tokens = usage.get("input_tokens", 0) if isinstance(usage, dict) else 0
         completion_tokens = usage.get("output_tokens", 0) if isinstance(usage, dict) else 0
 
+        raw_content = response.content
+        if isinstance(raw_content, str):
+            text_val = raw_content
+        elif isinstance(raw_content, list):
+            text_val = "".join(
+                b.get("text", "") if isinstance(b, dict) else str(b) for b in raw_content
+            )
+        else:
+            text_val = str(raw_content)
+
         return LLMResponse(
-            text=response.content,
+            text=text_val,
             model=self._model_name,
             provider=self.provider_name,
             prompt_tokens=prompt_tokens,
@@ -110,7 +120,8 @@ class GeminiProvider(LLMProvider):
         self,
         question: str,
         *,
-        schema_context: str,
+        schema_context: str = "",
+        glossary_context: str = "",
         examples: list[dict] | None = None,
         dialect: str = "postgresql",
     ) -> LLMResponse:
@@ -130,18 +141,37 @@ class GeminiProvider(LLMProvider):
                 few_shot_section += FEW_SHOT_TEMPLATE.format(question=ex["question"], sql=ex["sql"])
 
         user_prompt = NL2SQL_USER.format(
-            schema_context=schema_context,
-            glossary_context="",  # Filled by copilot agent
+            schema_context=schema_context or "None provided.",
+            glossary_context=glossary_context or "None provided.",
             few_shot_section=few_shot_section,
             question=question,
         )
 
-        return await self.generate(
+        res = await self.generate(
             user_prompt,
             system_prompt=NL2SQL_SYSTEM,
             temperature=0.0,  # Deterministic SQL generation
             max_tokens=1024,
             task_type=TaskType.SQL_GENERATION,
+        )
+        raw_sql = res.text.strip()
+        if raw_sql.startswith("```"):
+            lines = raw_sql.splitlines()
+            if lines[0].startswith("```"):
+                lines = lines[1:]
+            if lines and lines[-1].strip() == "```":
+                lines = lines[:-1]
+            raw_sql = "\n".join(lines).strip()
+
+        return LLMResponse(
+            text=raw_sql,
+            model=res.model,
+            provider=res.provider,
+            prompt_tokens=res.prompt_tokens,
+            completion_tokens=res.completion_tokens,
+            total_tokens=res.total_tokens,
+            latency_ms=res.latency_ms,
+            metadata=res.metadata,
         )
 
     async def stream(

@@ -181,3 +181,42 @@ def test_infer_line_from_date_column():
 
 def test_infer_table_fallback():
     assert _infer_chart_type("how many users", ["user_count"]) == "table"
+
+
+@pytest.mark.asyncio
+async def test_record_message_feedback_saves_metadata():
+    """Verify copilot_service.record_message_feedback properly updates message metadata."""
+    import uuid
+    from unittest.mock import AsyncMock, MagicMock
+
+    from app.services.copilot_service import record_message_feedback
+
+    db = AsyncMock()
+    org_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    message_id = uuid.uuid4()
+
+    mock_row = {"id": message_id, "metadata": {"sql": "SELECT 1"}}
+    res = MagicMock()
+    res.mappings = MagicMock(return_value=MagicMock(first=MagicMock(return_value=mock_row)))
+    db.execute.return_value = res
+
+    saved = await record_message_feedback(
+        db,
+        org_id=org_id,
+        user_id=user_id,
+        message_id=message_id,
+        rating="up",
+        comment="Accurate query",
+    )
+    assert saved is True
+    assert db.execute.call_count == 2
+    update_call = db.execute.call_args_list[1]
+    params = update_call[0][1]
+    import json
+
+    meta = json.loads(params["meta"])
+    assert meta["feedback"]["rating"] == "up"
+    assert meta["feedback"]["comment"] == "Accurate query"
+    assert meta["feedback"]["user_id"] == str(user_id)
+    assert db.commit.called

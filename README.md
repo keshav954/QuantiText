@@ -114,17 +114,17 @@ backend/app/
 | Feature / Subsystem | Status | Details |
 |---------------------|--------|---------|
 | **Scaffold & DevOps** | Done | Docker Compose, multi-stage non-root Dockerfile with dev arg, CI workflow |
-| **Database & Migrations** | Done | PostgreSQL 16, Alembic migrations (0001–0004), read-only role permissions |
+| **Database & Migrations** | Done | PostgreSQL 16, Alembic migrations (0001–0005), read-only role permissions (`bi_readonly`) |
 | **Auth & RBAC** | Done | JWT bearer authentication, 60m expiry, argon2id hashing, password change, robust key validation |
 | **Audit Logging** | Done | Audit trails on auth, kpi, inventory, anomalies, forecasting, copilot, and reports |
 | **Frontend Dashboard** | Done | React + Vite + TypeScript, KPI tracking, Recharts, dark mode, alert feed, copilot chat |
 | **Forecasting Pipeline** | Done | LightGBM lag/rolling regression with baseline models, walk-forward leakage tests, metrics |
 | **Inventory Intelligence** | Done | Dynamic reorder points, safety stock, what-if simulation, ReportLab PDF purchase orders |
 | **Anomaly Detection** | Done | Ensemble Z-Score + Isolation Forest, alert thresholds |
-| **Anomaly WebSocket Stream** | Partial | Authenticated `/alerts/ws` route live; event publisher and broadcast worker being wired |
-| **Closed-Loop Decision Engine** | Partial | Anomaly → root cause → forecast impact → recommendation pipeline built; outcome variance logging in progress |
+| **Anomaly WebSocket Stream** | Done | Authenticated `/alerts/ws` route with tenant isolation (`AlertConnectionManager`), frontend auto-reconnect, and Vite WS proxy |
+| **Closed-Loop Decision Engine** | Done | Full closed loop: Anomaly → root cause → forecast impact → recommendation → human approval → empirical outcome logging (`recommendation_outcomes` table + daily evaluation job `app.jobs.evaluate_outcomes`) |
 | **AI Copilot (NL2SQL)** | Done | AST table subquery org scoping (`scope_to_org`), function allowlist, repair loop with `rollback()` |
-| **Copilot Message Feedback** | Partial | Interactive Thumbs-Up / Thumbs-Down UI state; persistent feedback storage endpoint in progress |
+| **Copilot Message Feedback** | Done | Interactive Thumbs-Up / Thumbs-Down UI with feedback storage (`record_message_feedback`) persisted in `chat_messages.metadata` |
 | **Report Generation** | Done | Executive and operational PDF reports generated via ReportLab |
 | **BYOD Data Onboarding** | Done | Multi-tenant CSV upload, schema mapping, and validation |
 | **pgvector Few-Shot Retrieval** | Partial | Fallback & schema few-shot examples in place; dedicated pgvector embedding index planned |

@@ -157,7 +157,8 @@ class OllamaProvider(LLMProvider):
         self,
         question: str,
         *,
-        schema_context: str,
+        schema_context: str = "",
+        glossary_context: str = "",
         examples: list[dict] | None = None,
         dialect: str = "postgresql",
     ) -> LLMResponse:
@@ -176,8 +177,8 @@ class OllamaProvider(LLMProvider):
                 few_shot_section += FEW_SHOT_TEMPLATE.format(question=ex["question"], sql=ex["sql"])
 
         user_prompt = NL2SQL_USER.format(
-            schema_context=schema_context,
-            glossary_context="",
+            schema_context=schema_context or "None provided.",
+            glossary_context=glossary_context or "None provided.",
             few_shot_section=few_shot_section,
             question=question,
         )

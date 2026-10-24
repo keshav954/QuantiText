@@ -19,5 +19,6 @@ from app.models.order import Order, OrderItem  # noqa: F401
 from app.models.org import Org  # noqa: F401
 from app.models.product import Category, Product  # noqa: F401
 from app.models.recommendation import Recommendation  # noqa: F401
+from app.models.recommendation_outcome import RecommendationOutcome  # noqa: F401
 from app.models.report import Report  # noqa: F401
 from app.models.user import User  # noqa: F401

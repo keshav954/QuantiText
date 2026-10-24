@@ -87,7 +87,8 @@ class LLMProvider(abc.ABC):
         self,
         question: str,
         *,
-        schema_context: str,
+        schema_context: str = "",
+        glossary_context: str = "",
         examples: list[dict] | None = None,
         dialect: str = "postgresql",
     ) -> LLMResponse:

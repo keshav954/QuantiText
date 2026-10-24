@@ -32,19 +32,25 @@ def diagnose_root_cause(
         return str(details["cause"])
 
     if anomaly_type == "revenue_drop":
-        pct = details.get("pct_change", details.get("impact_pct", "-50%"))
+        pct = details.get("pct_change", details.get("impact_pct"))
+        if not pct:
+            return "Demand contraction flagged. Insufficient data: specific percentage shift unspecified."
         return (
             f"Severe demand contraction ({pct}) exceeding normal variance. "
             f"Possible supplier stockout or channel outage."
         )
     elif anomaly_type == "revenue_spike":
-        pct = details.get("pct_change", details.get("impact_pct", "+100%"))
+        pct = details.get("pct_change", details.get("impact_pct"))
+        if not pct:
+            return "Demand velocity surge flagged. Insufficient data: specific percentage shift unspecified."
         return (
             f"Sudden demand velocity surge ({pct}). "
             f"Promotional burst, viral referral, or enterprise bulk purchase."
         )
     elif anomaly_type == "zero_sales":
-        streak = details.get("streak_days", details.get("consecutive_zero_days", 3))
+        streak = details.get("streak_days", details.get("consecutive_zero_days"))
+        if streak is None:
+            return "Product transaction hiatus flagged. Insufficient data: streak days unspecified."
         return f"Product transaction hiatus for {streak} consecutive days despite active catalog listing."
     elif anomaly_type == "inventory_critical":
         return "Stock depletion rate critically exceeding forecast replenishment timeline."
@@ -473,25 +479,44 @@ async def generate_recommendation_for_anomaly(
         and impact["reorder_point"] is not None
         and impact["stock_on_hand"] <= impact["reorder_point"]
     ):
-        action_type = "reorder"
-        suggested_qty = int(max((avg_demand or 10.0) * (lead_time + 7), 50))
-        estimated_cost = round(suggested_qty * unit_price * 0.7, 2)
-        reason = (
-            f"Root Cause: {root_cause} | "
-            f"Forecast Impact: {impact['forecast_impact']} | "
-            f"Recommendation: Issue replenishment purchase order for {suggested_qty} units."
-        )
-        params = {
-            "suggested_qty": suggested_qty,
-            "lead_time_days": lead_time,
-            "urgency": "immediate" if (impact["days_of_supply"] or 0) <= 2 else "high",
-            "estimated_cost": estimated_cost,
-            "anomaly_id": str(anomaly_id),
-            "root_cause": root_cause,
-            "forecast_impact": impact["forecast_impact"],
-            "expected_impact": estimated_cost,
-            "baseline_demand": avg_demand,
-        }
+        if avg_demand is None or avg_demand <= 0:
+            action_type = "investigate"
+            reason = (
+                f"Root Cause: {root_cause} | "
+                f"Forecast Impact: {impact['forecast_impact']} | "
+                f"Recommendation: Insufficient demand data to compute replenishment order quantity."
+            )
+            params = {
+                "suggested_qty": None,
+                "lead_time_days": lead_time,
+                "urgency": "medium",
+                "estimated_cost": None,
+                "anomaly_id": str(anomaly_id),
+                "root_cause": root_cause,
+                "forecast_impact": impact["forecast_impact"],
+                "expected_impact": None,
+                "baseline_demand": None,
+            }
+        else:
+            action_type = "reorder"
+            suggested_qty = max(1, int(round(avg_demand * (lead_time + 7))))
+            estimated_cost = round(suggested_qty * unit_price * 0.7, 2)
+            reason = (
+                f"Root Cause: {root_cause} | "
+                f"Forecast Impact: {impact['forecast_impact']} | "
+                f"Recommendation: Issue replenishment purchase order for {suggested_qty} units."
+            )
+            params = {
+                "suggested_qty": suggested_qty,
+                "lead_time_days": lead_time,
+                "urgency": "immediate" if (impact["days_of_supply"] or 0) <= 2 else "high",
+                "estimated_cost": estimated_cost,
+                "anomaly_id": str(anomaly_id),
+                "root_cause": root_cause,
+                "forecast_impact": impact["forecast_impact"],
+                "expected_impact": estimated_cost,
+                "baseline_demand": avg_demand,
+            }
     elif anom_type == "zero_sales":
         action_type = "markdown"
         reason = (
@@ -619,6 +644,45 @@ async def record_approval_outcome(
         """),
         {"id": str(recommendation_id), "org_id": str(org_id), "params": json.dumps(params)},
     )
+
+    # Persist to dedicated recommendation_outcomes table
+    try:
+        action_type = rec.get("action_type") or params.get("action_type", "reorder")
+        await db.execute(
+            text("""
+                INSERT INTO recommendation_outcomes (
+                    id, org_id, recommendation_id, product_id, action_type, status,
+                    approval_date, evaluation_due_date, lead_time_days, baseline_demand, expected_impact_gbp, notes
+                ) VALUES (
+                    :id, :org_id, :rec_id, :product_id, :action_type, 'pending',
+                    :approval_date, :due_date, :lead_time_days, :baseline_demand, :expected_impact_gbp, :notes
+                )
+                ON CONFLICT (recommendation_id) DO UPDATE SET
+                    status = 'pending',
+                    approval_date = EXCLUDED.approval_date,
+                    evaluation_due_date = EXCLUDED.evaluation_due_date,
+                    lead_time_days = EXCLUDED.lead_time_days,
+                    baseline_demand = EXCLUDED.baseline_demand,
+                    expected_impact_gbp = EXCLUDED.expected_impact_gbp,
+                    notes = EXCLUDED.notes
+            """),
+            {
+                "id": str(uuid.uuid4()),
+                "org_id": str(org_id),
+                "rec_id": str(recommendation_id),
+                "product_id": str(rec["product_id"]) if rec.get("product_id") else None,
+                "action_type": action_type,
+                "approval_date": now.date(),
+                "due_date": (now + timedelta(days=lead_days)).date(),
+                "lead_time_days": lead_days,
+                "baseline_demand": outcome_data.get("baseline_demand"),
+                "expected_impact_gbp": outcome_data.get("expected_impact"),
+                "notes": outcome_data.get("notes"),
+            },
+        )
+    except Exception:
+        log.warning("Could not persist to recommendation_outcomes table", exc_info=True)
+
     return True
 
 
@@ -728,6 +792,34 @@ async def evaluate_recommendation_outcomes(
             """),
             {"id": str(r["id"]), "params": json.dumps(params)},
         )
+
+        # Update dedicated recommendation_outcomes table
+        try:
+            await db.execute(
+                text("""
+                    UPDATE recommendation_outcomes
+                    SET status = :status,
+                        actual_sales_qty = :actual_qty,
+                        actual_revenue = :actual_rev,
+                        sales_variance = :variance,
+                        variance_pct = :variance_pct,
+                        notes = :notes,
+                        evaluated_at = NOW()
+                    WHERE recommendation_id = :rec_id
+                """),
+                {
+                    "rec_id": str(r["id"]),
+                    "status": outcome["status"],
+                    "actual_qty": outcome.get("actual_sales_qty"),
+                    "actual_rev": outcome.get("actual_revenue"),
+                    "variance": outcome.get("sales_variance"),
+                    "variance_pct": outcome.get("variance_pct"),
+                    "notes": outcome.get("notes"),
+                },
+            )
+        except Exception:
+            log.warning("Could not update recommendation_outcomes table", exc_info=True)
+
         results.append(
             {
                 "recommendation_id": str(r["id"]),

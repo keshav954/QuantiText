@@ -626,7 +626,7 @@ async def record_message_feedback(
     await db.execute(
         text("""
             UPDATE chat_messages
-            SET metadata = :meta
+            SET metadata = CAST(:meta AS jsonb)
             WHERE id = :id AND org_id = :org_id
         """),
         {"id": str(message_id), "org_id": str(org_id), "meta": json.dumps(meta)},
@@ -712,14 +712,14 @@ async def _save_messages(
     await db.execute(
         text("""
             INSERT INTO chat_messages (id, session_id, org_id, role, content, metadata)
-            VALUES (:id, :session_id, :org_id, 'assistant', :content, :metadata)
+            VALUES (:id, :session_id, :org_id, 'assistant', :content, CAST(:metadata AS jsonb))
         """),
         {
             "id": str(assistant_msg_id),
             "session_id": str(session_id),
             "org_id": org_id,
             "content": assistant_content,
-            "metadata": json.dumps(meta_dict) if meta_dict else None,
+            "metadata": json.dumps(meta_dict) if meta_dict else "{}",
         },
     )
 

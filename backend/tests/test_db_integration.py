@@ -78,6 +78,7 @@ async def test_postgres_schema_and_views_exist(live_db):
         "recommendations",
         "reports",
         "audit_log",
+        "recommendation_outcomes",
     }
     for table in expected_tables:
         assert table in existing_tables, f"Expected table '{table}' not found in database."
@@ -103,13 +104,36 @@ async def test_postgres_schema_and_views_exist(live_db):
 @pytest.mark.asyncio
 async def test_bi_readonly_table_permissions(readonly_db):
     """
-    Verify migration 0004 permissions:
-    bi_readonly role has SELECT access on daily_sales, products, categories, forecasts, anomalies.
+    Verify migrations 0004 & 0005 permissions:
+    bi_readonly role has SELECT access on daily_sales, products, categories, forecasts, anomalies, and recommendation_outcomes.
     """
-    for table in ("daily_sales", "products", "categories", "forecasts", "anomalies"):
+    for table in (
+        "daily_sales",
+        "products",
+        "categories",
+        "forecasts",
+        "anomalies",
+        "recommendation_outcomes",
+    ):
         res = await readonly_db.execute(text(f"SELECT COUNT(*) FROM {table};"))
         count = res.scalar()
         assert isinstance(count, int)
+
+
+@pytest.mark.asyncio
+async def test_bi_readonly_cannot_perform_write_dml(readonly_db):
+    """
+    Verify that write operations (INSERT/UPDATE/DELETE) fail when executed
+    on the read-only connection when bi_readonly is active.
+    """
+    with pytest.raises(Exception) as exc_info:
+        await readonly_db.execute(
+            text(
+                "INSERT INTO categories (id, name) VALUES ('00000000-0000-0000-0000-000000000000', 'Illegal Category');"
+            )
+        )
+    err_str = str(exc_info.value).lower()
+    assert "permission denied" in err_str or "read-only" in err_str or "cannot execute" in err_str
 
 
 @pytest.mark.asyncio
