@@ -23,6 +23,7 @@ import {
   Mail,
 } from 'lucide-react'
 import { AboutModal, ContactModal } from '@/components/common/about-contact-modal'
+import { UserProfileSection } from '@/components/layout/user-profile-section'
 
 const navItems = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -82,6 +83,9 @@ export function Sidebar() {
           </NavLink>
         ))}
       </nav>
+
+      {/* User Profile, Details & Log Out Section */}
+      <UserProfileSection collapsed={collapsed} />
 
       {/* About & Contact Us in left down corner */}
       <div className="border-t border-border/80 dark:border-border/50 px-2 py-1.5">

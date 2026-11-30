@@ -138,4 +138,39 @@ describe('LoginPage', () => {
 
     expect(document.body.querySelector('#contact-name')).toBeNull()
   })
+
+  it('renders 3D background elements, watermark, and project telemetry cards', () => {
+    const root = createRoot(container)
+    act(() => {
+      root.render(
+        <BrowserRouter>
+          <ThemeProvider>
+            <LoginPage />
+          </ThemeProvider>
+        </BrowserRouter>,
+      )
+    })
+
+    // Watermark typography & thesis badge
+    expect(container.textContent).toContain('QUANTITEXT')
+    expect(container.textContent).toContain('CLOSED-LOOP')
+    expect(container.textContent).toContain('DECISION INTELLIGENCE')
+    expect(container.textContent).toContain('ENTERPRISE BI')
+
+    // Project Objective: Raw Data to BI Insights Transformation
+    expect(container.textContent).toContain('Raw Enterprise Data')
+    expect(container.textContent).toContain('Inventory & SKU Logs')
+    expect(container.textContent).toContain('Actionable BI Insights')
+    expect(container.textContent).toContain('Autonomous Anomaly Detection')
+    expect(container.textContent).toContain('SHAP Root Cause Analysis')
+    expect(container.textContent).toContain('Data-to-Decision Pipeline')
+
+    const rawPanel = container.querySelector('#raw-data-stream-panel')
+    const biPanel = container.querySelector('#bi-insights-panel')
+    const stepper = container.querySelector('#transformation-pipeline-stepper')
+
+    expect(rawPanel).not.toBeNull()
+    expect(biPanel).not.toBeNull()
+    expect(stepper).not.toBeNull()
+  })
 })

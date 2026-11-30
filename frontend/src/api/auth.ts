@@ -2,6 +2,7 @@
  * Auth API — login, logout, and /me hooks.
  */
 
+import { useQuery } from '@tanstack/react-query'
 import { api } from '@/api/client'
 
 export interface TokenResponse {
@@ -37,4 +38,15 @@ export async function getMe(): Promise<UserMe> {
 
 export function getToken(): string | null {
   return localStorage.getItem('quantitext-token')
+}
+
+export function useUserMe() {
+  const token = getToken()
+  return useQuery({
+    queryKey: ['auth', 'me'],
+    queryFn: () => getMe(),
+    enabled: Boolean(token),
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+  })
 }
