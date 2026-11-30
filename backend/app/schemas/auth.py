@@ -7,18 +7,26 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+_EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
 
 class LoginRequest(BaseModel):
     """Credentials for login."""
 
-    email: str = Field(..., min_length=3, max_length=320, examples=["admin@demo.local"])
+    email: str = Field(
+        ...,
+        min_length=5,
+        max_length=320,
+        pattern=_EMAIL_PATTERN,
+        examples=["user@company.com"],
+    )
     password: str = Field(..., min_length=6, max_length=128)
 
 
 class RegisterRequest(BaseModel):
     """New user registration (admin-only)."""
 
-    email: str = Field(..., min_length=3, max_length=320)
+    email: str = Field(..., min_length=5, max_length=320, pattern=_EMAIL_PATTERN)
     password: str = Field(..., min_length=8, max_length=128)
     full_name: str = Field(..., min_length=1, max_length=255)
     role: str = Field(default="viewer", pattern="^(admin|manager|analyst|viewer)$")
@@ -61,3 +69,9 @@ class ChangePasswordRequest(BaseModel):
 
     current_password: str = Field(..., min_length=6, max_length=128)
     new_password: str = Field(..., min_length=8, max_length=128)
+
+
+class DeleteAccountRequest(BaseModel):
+    """Password-confirmed self-service account deletion request."""
+
+    current_password: str = Field(..., min_length=6, max_length=128)

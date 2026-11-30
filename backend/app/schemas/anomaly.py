@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class AnomalyOut(BaseModel):
@@ -54,7 +54,7 @@ class DismissRequest(BaseModel):
 
 
 class MarkReadRequest(BaseModel):
-    alert_ids: list[UUID]
+    alert_ids: list[UUID] = Field(..., min_length=1, max_length=200)
 
 
 class DetectionRunResult(BaseModel):

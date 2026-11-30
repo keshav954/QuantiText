@@ -6,7 +6,7 @@
 
 import { useEffect, useState, useRef, type ChangeEvent, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { useUserMe, logout } from '@/api/auth'
+import { useUserMe, logout, deleteAccount } from '@/api/auth'
 import {
   User,
   LogOut,
@@ -23,15 +23,15 @@ import {
   ShieldCheck,
   Check,
   Edit2,
-  Smartphone,
-  Lock,
+  AlertTriangle,
 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+
+const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp'])
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024 // 2 MB
 
 interface ExtraProfileData {
   avatarUrl?: string | null
   phone?: string
-  twoFactorEnabled?: boolean
 }
 
 function getStoredProfile(): ExtraProfileData {
@@ -65,16 +65,13 @@ export function UserProfileSection({ collapsed }: UserProfileSectionProps) {
   const { data: user } = useUserMe()
   const [detailsOpen, setDetailsOpen] = useState(false)
 
-  // Extra profile fields persisted in localStorage
+  // Extra profile preferences stored locally in browser
   const [avatarUrl, setAvatarUrl] = useState<string | null>(() => getStoredProfile().avatarUrl ?? null)
   const [phone, setPhone] = useState<string>(() => getStoredProfile().phone ?? '+1 (555) 234-5678')
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState<boolean>(
-    () => getStoredProfile().twoFactorEnabled ?? false,
-  )
 
-  const fullName = user?.full_name || 'Admin User'
-  const email = user?.email || 'admin@demo.local'
-  const role = user?.role || 'admin'
+  const fullName = user?.full_name || 'Account User'
+  const email = user?.email || ''
+  const role = user?.role || 'viewer'
   const orgId = user?.org_id || 'Primary Tenant'
 
   // Generate initials (e.g., "Admin User" -> "AU")
@@ -83,7 +80,7 @@ export function UserProfileSection({ collapsed }: UserProfileSectionProps) {
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part[0].toUpperCase())
-    .join('') || 'AU'
+    .join('') || 'U'
 
   const handleUpdateAvatar = (url: string | null) => {
     setAvatarUrl(url)
@@ -93,11 +90,6 @@ export function UserProfileSection({ collapsed }: UserProfileSectionProps) {
   const handleUpdatePhone = (newPhone: string) => {
     setPhone(newPhone)
     saveStoredProfile({ phone: newPhone })
-  }
-
-  const handleUpdateTwoFactor = (enabled: boolean) => {
-    setTwoFactorEnabled(enabled)
-    saveStoredProfile({ twoFactorEnabled: enabled })
   }
 
   const handleLogout = () => {
@@ -128,11 +120,6 @@ export function UserProfileSection({ collapsed }: UserProfileSectionProps) {
                 initials
               )}
               <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-card" />
-              {twoFactorEnabled && (
-                <span className="absolute top-0 right-0 h-3 w-3 rounded-full bg-primary/90 flex items-center justify-center text-[7px] text-white">
-                  🔒
-                </span>
-              )}
             </button>
           </div>
         ) : (
@@ -171,11 +158,6 @@ export function UserProfileSection({ collapsed }: UserProfileSectionProps) {
                   <span className="rounded bg-primary/10 px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wider text-primary">
                     {role}
                   </span>
-                  {twoFactorEnabled && (
-                    <span title="2-Step Verification Active" className="text-emerald-500">
-                      <ShieldCheck className="h-3 w-3" />
-                    </span>
-                  )}
                 </div>
                 <p className="text-[11px] text-muted-foreground truncate max-w-[120px]">
                   {email}
@@ -198,7 +180,7 @@ export function UserProfileSection({ collapsed }: UserProfileSectionProps) {
         )}
       </div>
 
-      {/* User Details Modal with Photo Upload, Phone, and 2FA */}
+      {/* User Details Modal with Photo Upload, Phone, Security & Account Deletion */}
       <UserProfileModal
         isOpen={detailsOpen}
         onClose={() => setDetailsOpen(false)}
@@ -209,11 +191,9 @@ export function UserProfileSection({ collapsed }: UserProfileSectionProps) {
         initials={initials}
         avatarUrl={avatarUrl}
         phone={phone}
-        twoFactorEnabled={twoFactorEnabled}
         createdAt={user?.created_at}
         onUpdateAvatar={handleUpdateAvatar}
         onUpdatePhone={handleUpdatePhone}
-        onUpdateTwoFactor={handleUpdateTwoFactor}
         onLogout={handleLogout}
       />
     </>
@@ -230,11 +210,9 @@ interface UserProfileModalProps {
   initials: string
   avatarUrl: string | null
   phone: string
-  twoFactorEnabled: boolean
   createdAt?: string
   onUpdateAvatar: (url: string | null) => void
   onUpdatePhone: (newPhone: string) => void
-  onUpdateTwoFactor: (enabled: boolean) => void
   onLogout: () => void
 }
 
@@ -248,11 +226,9 @@ export function UserProfileModal({
   initials,
   avatarUrl,
   phone,
-  twoFactorEnabled,
   createdAt,
   onUpdateAvatar,
   onUpdatePhone,
-  onUpdateTwoFactor,
   onLogout,
 }: UserProfileModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -260,11 +236,13 @@ export function UserProfileModal({
   // Phone editing state
   const [isEditingPhone, setIsEditingPhone] = useState(false)
   const [phoneDraft, setPhoneDraft] = useState(phone)
+  const [avatarError, setAvatarError] = useState<string | null>(null)
 
-  // 2-Step Verification setup flow state
-  const [verifyingTwoFactor, setVerifyingTwoFactor] = useState(false)
-  const [otpCode, setOtpCode] = useState('123456')
-  const [otpError, setOtpError] = useState<string | null>(null)
+  // Account deletion flow
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -274,27 +252,34 @@ export function UserProfileModal({
       window.addEventListener('keydown', handleKeyDown)
       setPhoneDraft(phone)
       setIsEditingPhone(false)
-      setVerifyingTwoFactor(false)
-      setOtpError(null)
+      setAvatarError(null)
+      setConfirmingDelete(false)
+      setDeletePassword('')
+      setDeleteError(null)
     }
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isOpen, onClose, phone])
 
   if (!isOpen || typeof document === 'undefined') return null
 
-  // Handle Photo file selection and read as base64 data URL
+  // Handle Photo file selection safely (PNG/JPEG/WebP <= 2 MB; SVG disallowed)
   const handlePhotoUpload = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
 
-    if (!file.type.startsWith('image/')) {
-      alert('Please select a valid image file.')
+    if (!ALLOWED_AVATAR_MIME_TYPES.has(file.type)) {
+      setAvatarError('Only PNG, JPEG, or WebP images are supported (SVG not permitted).')
       return
     }
+    if (file.size > MAX_AVATAR_BYTES) {
+      setAvatarError('Image file must be 2 MB or smaller.')
+      return
+    }
+    setAvatarError(null)
 
     const reader = new FileReader()
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
+      if (typeof reader.result === 'string' && reader.result.startsWith('data:image/')) {
         onUpdateAvatar(reader.result)
       }
     }
@@ -308,20 +293,18 @@ export function UserProfileModal({
     setIsEditingPhone(false)
   }
 
-  // Handle 2FA activation with OTP verification
-  const handleConfirm2FA = (e: FormEvent) => {
+  const handleDeleteAccount = async (e: FormEvent) => {
     e.preventDefault()
-    if (otpCode.trim() !== '123456' && otpCode.trim().length !== 6) {
-      setOtpError('Invalid code. Enter the 6-digit verification code.')
-      return
+    setDeleteError(null)
+    setDeleting(true)
+    try {
+      await deleteAccount(deletePassword)
+      window.location.href = '/login'
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Unable to delete account')
+    } finally {
+      setDeleting(false)
     }
-    setOtpError(null)
-    onUpdateTwoFactor(true)
-    setVerifyingTwoFactor(false)
-  }
-
-  const handleDisable2FA = () => {
-    onUpdateTwoFactor(false)
   }
 
   const modalContent = (
@@ -368,7 +351,7 @@ export function UserProfileModal({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp"
                 id="avatar-file-input"
                 className="hidden"
                 onChange={handlePhotoUpload}
@@ -385,6 +368,11 @@ export function UserProfileModal({
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">{email}</p>
+              {avatarError && (
+                <p id="avatar-upload-error" className="text-[11px] text-critical font-medium" role="alert">
+                  {avatarError}
+                </p>
+              )}
 
               {/* Photo Actions */}
               <div className="flex items-center gap-2 pt-1 text-xs">
@@ -559,130 +547,104 @@ export function UserProfileModal({
           </div>
         </div>
 
-        {/* 2-Step Verification (2FA) Section */}
+        {/* Security Status & Self-Service Account Deletion */}
         <div className="space-y-2.5">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Security & Authentication
+            Security &amp; Account Management
           </p>
 
           <div className="rounded-xl border border-border/80 bg-secondary/50 p-4 space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div
-                  className={cn(
-                    'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
-                    twoFactorEnabled
-                      ? 'bg-healthy/15 text-healthy'
-                      : 'bg-muted text-muted-foreground',
-                  )}
-                >
-                  <ShieldCheck className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-xs font-bold text-foreground">
-                      2-Step Verification (2FA)
-                    </h3>
-                    <span
-                      id="two-factor-status-badge"
-                      className={cn(
-                        'rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide',
-                        twoFactorEnabled
-                          ? 'bg-healthy/15 text-healthy'
-                          : 'bg-muted text-muted-foreground',
-                      )}
-                    >
-                      {twoFactorEnabled ? 'Active 🔒' : 'Disabled'}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    Require an SMS verification code sent to your phone number on sign-in.
-                  </p>
-                </div>
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                <ShieldCheck className="h-5 w-5" />
               </div>
-
-              {/* 2FA Toggle / Action Button */}
-              {!twoFactorEnabled && !verifyingTwoFactor && (
-                <button
-                  id="enable-2fa-btn"
-                  type="button"
-                  onClick={() => setVerifyingTwoFactor(true)}
-                  className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 transition-opacity shrink-0 shadow-sm"
-                >
-                  Enable 2FA
-                </button>
-              )}
-
-              {twoFactorEnabled && (
-                <button
-                  id="disable-2fa-btn"
-                  type="button"
-                  onClick={handleDisable2FA}
-                  className="rounded-lg border border-critical/30 bg-critical/10 px-3 py-1.5 text-xs font-semibold text-critical hover:bg-critical hover:text-white transition-all shrink-0"
-                >
-                  Turn Off
-                </button>
-              )}
-            </div>
-
-            {/* 2FA Verification Flow when enabling */}
-            {verifyingTwoFactor && (
-              <form
-                id="two-factor-verify-form"
-                onSubmit={handleConfirm2FA}
-                className="mt-3 rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-3 animate-fade-in"
-              >
-                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                  <Smartphone className="h-4 w-4 text-primary" />
-                  <span>Verify Phone for 2-Step Verification</span>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xs font-bold text-foreground">
+                    2-Step Verification (TOTP)
+                  </h3>
+                  <span
+                    id="two-factor-status-badge"
+                    className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground"
+                  >
+                    Not Enabled
+                  </span>
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  A 6-digit confirmation code was sent to <strong className="text-foreground">{phone}</strong>.
-                  <span className="block text-primary font-medium mt-0.5">(Demo verification code: <code>123456</code>)</span>
+                  Server-enforced 2FA requires free open-source authenticator TOTP integration on the backend before activation. Sessions are currently protected by Argon2id hashing, brute-force rate limits, and Redis token revocation.
                 </p>
-
-                <div className="space-y-1.5">
-                  <input
-                    id="otp-input"
-                    type="text"
-                    required
-                    maxLength={6}
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="123456"
-                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-center text-sm font-mono tracking-widest text-foreground focus-ring"
-                  />
-                  {otpError && <p className="text-[11px] text-critical">{otpError}</p>}
-                </div>
-
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    id="otp-verify-btn"
-                    type="submit"
-                    className="flex-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
-                  >
-                    Verify & Activate 2FA
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setVerifyingTwoFactor(false)}
-                    className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {/* Active confirmation banner */}
-            {twoFactorEnabled && (
-              <div className="rounded-lg bg-healthy/10 border border-healthy/25 px-3 py-2 text-[11px] text-healthy flex items-center gap-2">
-                <Lock className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  Protected by 2-Step SMS Verification. Primary security device: <strong className="font-mono">{phone}</strong>
-                </span>
               </div>
-            )}
+            </div>
+
+            <div className="border-t border-border/60 pt-3">
+              {!confirmingDelete ? (
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-foreground">Delete Account &amp; Data</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Permanently erase your user account and Copilot chat history.
+                    </p>
+                  </div>
+                  <button
+                    id="delete-account-btn"
+                    type="button"
+                    onClick={() => setConfirmingDelete(true)}
+                    className="rounded-lg border border-critical/30 bg-critical/10 px-3 py-1.5 text-xs font-semibold text-critical hover:bg-critical hover:text-white transition-all shrink-0"
+                  >
+                    Delete Account
+                  </button>
+                </div>
+              ) : (
+                <form
+                  id="delete-account-form"
+                  onSubmit={handleDeleteAccount}
+                  className="rounded-lg border border-critical/30 bg-critical/5 p-3 space-y-2.5 animate-fade-in"
+                >
+                  <div className="flex items-center gap-2 text-xs font-semibold text-critical">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <span>Confirm Permanent Account Deletion</span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Enter your current password to permanently delete your account and chat sessions.
+                  </p>
+                  <input
+                    id="delete-account-password"
+                    type="password"
+                    required
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    placeholder="Current password"
+                    className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-xs text-foreground focus-ring"
+                  />
+                  {deleteError && (
+                    <p className="text-[11px] text-critical" role="alert">
+                      {deleteError}
+                    </p>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <button
+                      id="delete-account-confirm-btn"
+                      type="submit"
+                      disabled={deleting}
+                      className="flex-1 rounded-lg bg-critical px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                    >
+                      {deleting ? 'Deleting…' : 'Permanently Delete'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmingDelete(false)
+                        setDeletePassword('')
+                        setDeleteError(null)
+                      }}
+                      className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           </div>
         </div>
 

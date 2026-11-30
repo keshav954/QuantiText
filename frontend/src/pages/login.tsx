@@ -10,8 +10,9 @@ import { useNavigate } from 'react-router-dom'
 import { login } from '@/api/auth'
 import { useTheme } from '@/store/theme-context'
 import { cn } from '@/lib/utils'
-import { Zap, Eye, EyeOff, Loader2, Sun, Moon, Info, Mail } from 'lucide-react'
+import { Zap, Eye, EyeOff, Loader2, Sun, Moon, Info, Mail, Shield, FileText } from 'lucide-react'
 import { AboutModal, ContactModal } from '@/components/common/about-contact-modal'
+import { LegalModal } from '@/components/common/legal-modal'
 import { Login3DBackground } from '@/components/layout/login-3d-background'
 import {
   RawDataStreamPanel,
@@ -22,13 +23,14 @@ import {
 export function LoginPage() {
   const navigate = useNavigate()
   const { theme, toggleTheme } = useTheme()
-  const [email, setEmail] = useState('admin@demo.local')
-  const [password, setPassword] = useState('admin123')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [contactOpen, setContactOpen] = useState(false)
+  const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null)
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -193,13 +195,16 @@ export function LoginPage() {
                 </button>
               </form>
 
-              {/* Demo hint */}
-              <div className="mt-5 sm:mt-6 rounded-xl bg-secondary/80 border border-border/70 px-4 py-3">
-                <p className="text-xs text-muted-foreground text-center">
-                  <span className="font-semibold text-foreground">Demo credentials</span> are pre-filled.
-                  Run <code className="font-mono text-primary font-medium">python -m data.seed</code> to populate the database.
-                </p>
-              </div>
+              {/* Dev-only setup hint (stripped in production builds) */}
+              {import.meta.env.DEV && (
+                <div className="mt-5 sm:mt-6 rounded-xl bg-secondary/80 border border-border/70 px-4 py-3">
+                  <p className="text-xs text-muted-foreground text-center">
+                    <span className="font-semibold text-foreground">Local Dev Mode:</span> Run{' '}
+                    <code className="font-mono text-primary font-medium">python -m data.seed</code>{' '}
+                    to initialize your local database and bootstrap admin credentials.
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Synthetic data disclaimer */}
@@ -215,8 +220,8 @@ export function LoginPage() {
         </div>
       </div>
 
-      {/* Bottom-left corner: Individual About & Contact Us options */}
-      <div className="fixed bottom-5 left-5 z-30 flex items-center gap-2">
+      {/* Bottom-left corner: About, Contact Us & Legal options */}
+      <div className="fixed bottom-5 left-5 z-30 flex flex-wrap items-center gap-2">
         <button
           id="login-about-btn"
           type="button"
@@ -246,11 +251,42 @@ export function LoginPage() {
           <Mail className="h-3.5 w-3.5 text-primary" />
           <span>Contact Us</span>
         </button>
+
+        <button
+          id="login-privacy-btn"
+          type="button"
+          onClick={() => setLegalDoc('privacy')}
+          className={cn(
+            'flex items-center gap-1.5 rounded-xl border border-border/80 bg-card/90 px-3 py-1.5',
+            'text-xs font-medium text-muted-foreground shadow-sm backdrop-blur-md',
+            'transition-all duration-200 hover:text-foreground hover:bg-accent hover:border-primary/40 focus-ring',
+          )}
+          aria-label="Privacy Policy"
+        >
+          <Shield className="h-3.5 w-3.5 text-primary" />
+          <span>Privacy</span>
+        </button>
+
+        <button
+          id="login-terms-btn"
+          type="button"
+          onClick={() => setLegalDoc('terms')}
+          className={cn(
+            'flex items-center gap-1.5 rounded-xl border border-border/80 bg-card/90 px-3 py-1.5',
+            'text-xs font-medium text-muted-foreground shadow-sm backdrop-blur-md',
+            'transition-all duration-200 hover:text-foreground hover:bg-accent hover:border-primary/40 focus-ring',
+          )}
+          aria-label="Terms of Service"
+        >
+          <FileText className="h-3.5 w-3.5 text-primary" />
+          <span>Terms</span>
+        </button>
       </div>
 
       {/* Individual Modals */}
       <AboutModal isOpen={aboutOpen} onClose={() => setAboutOpen(false)} />
       <ContactModal isOpen={contactOpen} onClose={() => setContactOpen(false)} />
+      <LegalModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
     </div>
   )
 }

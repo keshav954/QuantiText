@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db, get_redis
+from app.api.deps import get_db, get_redis, require_role
 
 router = APIRouter(tags=["health"])
 
@@ -47,7 +47,7 @@ async def health_check(
     return status
 
 
-@router.get("/metrics")
+@router.get("/metrics", dependencies=[Depends(require_role("admin"))])
 async def metrics_endpoint(
     db: AsyncSession = Depends(get_db),
 ) -> dict:

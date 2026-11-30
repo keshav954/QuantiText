@@ -3,7 +3,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query'
-import { api } from '@/api/client'
+import { api, TOKEN_STORAGE_KEY } from '@/api/client'
 
 export interface TokenResponse {
   access_token: string
@@ -23,13 +23,30 @@ export interface UserMe {
 
 export async function login(email: string, password: string): Promise<TokenResponse> {
   const data = await api.post<TokenResponse>('/auth/login', { email, password })
-  localStorage.setItem('quantitext-token', data.access_token)
+  localStorage.setItem(TOKEN_STORAGE_KEY, data.access_token)
   return data
 }
 
 export function logout(): void {
-  localStorage.removeItem('quantitext-token')
+  const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+  if (token && typeof fetch === 'function') {
+    void fetch('/api/v1/auth/logout', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      keepalive: true,
+    }).catch(() => {})
+  }
+  localStorage.removeItem(TOKEN_STORAGE_KEY)
   window.location.href = '/login'
+}
+
+export async function deleteAccount(currentPassword: string): Promise<{ status: string }> {
+  const res = await api.delete<{ status: string }>('/auth/me', {
+    current_password: currentPassword,
+  })
+  localStorage.removeItem(TOKEN_STORAGE_KEY)
+  localStorage.removeItem('quantitext-user-profile-extra')
+  return res
 }
 
 export async function getMe(): Promise<UserMe> {
@@ -37,7 +54,7 @@ export async function getMe(): Promise<UserMe> {
 }
 
 export function getToken(): string | null {
-  return localStorage.getItem('quantitext-token')
+  return localStorage.getItem(TOKEN_STORAGE_KEY)
 }
 
 export function useUserMe() {

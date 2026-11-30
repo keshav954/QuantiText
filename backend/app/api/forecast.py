@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db, get_redis, require_role
 from app.core.audit import get_client_ip, log_audit
+from app.core.rate_limit import enforce_retrain_cooldown
+from app.core.rbac import ROLE_HIERARCHY
 from app.models.user import User
 from app.schemas.forecast import ForecastListResponse, ForecastResponse, ForecastSummary
 from app.services import forecasting_service
@@ -72,6 +74,14 @@ async def get_forecast(
     - Includes conformal prediction intervals (10th–90th percentile of CV residuals).
     - Includes top-5 SHAP feature importances.
     """
+    if force_retrain:
+        if ROLE_HIERARCHY.get(current_user.role, 0) < ROLE_HIERARCHY["manager"]:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Role insufficient: triggering force_retrain requires manager or higher.",
+            )
+        await enforce_retrain_cooldown(redis, org_id=current_user.org_id, product_id=product_id)
+
     result = await forecasting_service.get_forecast(
         db,
         redis,
@@ -115,6 +125,8 @@ async def retrain_forecast(
     Force retrain the forecast model for a product (manager+ only).
     Invalidates cache and re-runs full training + evaluation pipeline.
     """
+    await enforce_retrain_cooldown(redis, org_id=current_user.org_id, product_id=product_id)
+
     result = await forecasting_service.get_forecast(
         db,
         redis,

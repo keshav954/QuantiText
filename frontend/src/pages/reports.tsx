@@ -36,6 +36,7 @@ import {
   type ReportOut,
   type RecommendationOut,
 } from '@/api/reports'
+import { fetchTextWithAuth } from '@/api/client'
 
 export function ReportsPage() {
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null)
@@ -195,12 +196,7 @@ function ReportCard({
   const handleExport = async (e: React.MouseEvent) => {
     e.stopPropagation()
     try {
-      const token = localStorage.getItem('quantitext-token')
-      const res = await fetch(`/api/v1/reports/${report.id}/export`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      })
-      if (!res.ok) throw new Error('Failed to export report')
-      const text = await res.text()
+      const text = await fetchTextWithAuth(`/reports/${report.id}/export`)
       const blob = new Blob([text], { type: 'text/plain' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')

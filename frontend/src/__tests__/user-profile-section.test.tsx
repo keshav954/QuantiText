@@ -25,6 +25,17 @@ describe('UserProfileSection', () => {
         queries: { retry: false },
       },
     })
+    vi.spyOn(authApi, 'useUserMe').mockReturnValue({
+      data: {
+        id: 'u1',
+        org_id: 'org-1',
+        email: 'admin@company.local',
+        full_name: 'Admin User',
+        role: 'admin',
+        is_active: true,
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    } as ReturnType<typeof authApi.useUserMe>)
   })
 
   it('renders user initials, name, role badge, and email in expanded mode', () => {
@@ -41,7 +52,7 @@ describe('UserProfileSection', () => {
 
     expect(container.textContent).toContain('Admin User')
     expect(container.textContent).toContain('admin')
-    expect(container.textContent).toContain('admin@demo.local')
+    expect(container.textContent).toContain('admin@company.local')
 
     const logoutBtn = container.querySelector('#sidebar-logout-btn') as HTMLButtonElement
     expect(logoutBtn).not.toBeNull()
@@ -174,7 +185,7 @@ describe('UserProfileSection', () => {
     expect(document.body.querySelector('#current-phone-display')?.textContent).toBe('+91 98765 43210')
   })
 
-  it('allows activating and deactivating 2-Step Verification with OTP', () => {
+  it('displays honest TOTP status and supports password-confirmed account deletion', () => {
     const root = createRoot(container)
     act(() => {
       root.render(
@@ -191,39 +202,23 @@ describe('UserProfileSection', () => {
       trigger.click()
     })
 
-    const enable2faBtn = document.body.querySelector('#enable-2fa-btn') as HTMLButtonElement
-    expect(enable2faBtn).not.toBeNull()
+    expect(document.body.querySelector('#two-factor-status-badge')?.textContent).toContain(
+      'Not Enabled',
+    )
+    expect(document.body.textContent).not.toContain('123456')
 
-    // Click enable 2FA -> opens OTP confirmation
+    const deleteBtn = document.body.querySelector('#delete-account-btn') as HTMLButtonElement
+    expect(deleteBtn).not.toBeNull()
     act(() => {
-      enable2faBtn.click()
+      deleteBtn.click()
     })
 
-    expect(document.body.textContent).toContain('Verify Phone for 2-Step Verification')
-    const otpVerifyBtn = document.body.querySelector('#otp-verify-btn') as HTMLButtonElement
-    expect(otpVerifyBtn).not.toBeNull()
-
-    // Verify OTP code
-    act(() => {
-      otpVerifyBtn.click()
-    })
-
-    // Now 2FA is active
-    expect(document.body.querySelector('#two-factor-status-badge')?.textContent).toContain('Active')
-    expect(document.body.textContent).toContain('Protected by 2-Step SMS Verification')
-
-    const disable2faBtn = document.body.querySelector('#disable-2fa-btn') as HTMLButtonElement
-    expect(disable2faBtn).not.toBeNull()
-
-    // Disable 2FA
-    act(() => {
-      disable2faBtn.click()
-    })
-
-    expect(document.body.querySelector('#two-factor-status-badge')?.textContent).toContain('Disabled')
+    expect(document.body.querySelector('#delete-account-form')).not.toBeNull()
+    expect(document.body.querySelector('#delete-account-password')).not.toBeNull()
+    expect(document.body.querySelector('#delete-account-confirm-btn')).not.toBeNull()
   })
 
-  it('renders photo upload controls in modal', () => {
+  it('rejects SVG avatars cleanly and renders photo upload controls in modal', () => {
     const root = createRoot(container)
     act(() => {
       root.render(
@@ -245,6 +240,13 @@ describe('UserProfileSection', () => {
 
     expect(uploadPhotoBtn).not.toBeNull()
     expect(fileInput).not.toBeNull()
-    expect(uploadPhotoBtn.textContent).toContain('Photo')
+    expect(fileInput.accept).toBe('image/png,image/jpeg,image/webp')
+
+    const svgFile = new File(['<svg></svg>'], 'avatar.svg', { type: 'image/svg+xml' })
+    Object.defineProperty(fileInput, 'files', { value: [svgFile], configurable: true })
+    act(() => {
+      fileInput.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(document.body.querySelector('#avatar-upload-error')?.textContent).toContain('SVG')
   })
 })

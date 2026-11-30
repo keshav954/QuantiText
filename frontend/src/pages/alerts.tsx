@@ -25,6 +25,7 @@ import {
   type AlertItem,
   type AnomalyItem,
 } from '@/api/anomaly'
+import { getToken } from '@/api/auth'
 
 const SEVERITY_CONFIG = {
   critical: {
@@ -176,10 +177,12 @@ export function AlertsPage() {
   const [onlyUnread, setOnlyUnread] = useState(false)
   const queryClient = useQueryClient()
 
+  const [wsConnected, setWsConnected] = useState(false)
+
   const alertsQuery = useQuery({
     queryKey: ['alerts', onlyUnread],
     queryFn: () => fetchAlerts({ only_unread: onlyUnread, limit: 50 }),
-    refetchInterval: 30_000, // refresh every 30s
+    refetchInterval: wsConnected ? false : 60_000, // disable polling while WS stream is active
   })
 
   const anomaliesQuery = useQuery({
@@ -218,11 +221,9 @@ export function AlertsPage() {
     if (unread.length) markReadMutation.mutate(unread)
   }
 
-  const [wsConnected, setWsConnected] = useState(false)
-
   // Real-time alerts WebSocket connection
   useEffect(() => {
-    const token = localStorage.getItem('access_token') || localStorage.getItem('token') || ''
+    const token = getToken()
     if (!token) return
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'

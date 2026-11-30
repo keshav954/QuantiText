@@ -182,6 +182,7 @@ export function ContactModal({ isOpen, onClose }: ModalProps) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
+  const [websiteHoneypot, setWebsiteHoneypot] = useState('')
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -190,6 +191,7 @@ export function ContactModal({ isOpen, onClose }: ModalProps) {
     if (isOpen) {
       window.addEventListener('keydown', handleKeyDown)
       setSubmitted(false)
+      setWebsiteHoneypot('')
     }
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isOpen, onClose])
@@ -198,6 +200,9 @@ export function ContactModal({ isOpen, onClose }: ModalProps) {
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
+    if (websiteHoneypot.trim() !== '') {
+      return
+    }
     setSubmitted(true)
   }
 
@@ -263,6 +268,22 @@ export function ContactModal({ isOpen, onClose }: ModalProps) {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3.5" id="contact-form">
+            <div className="hidden" aria-hidden="true">
+              <label htmlFor="contact-website">Leave empty</label>
+              <input
+                id="contact-website"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={websiteHoneypot}
+                onChange={(e) => setWebsiteHoneypot(e.target.value)}
+              />
+            </div>
+
+            <div className="rounded-lg bg-secondary/70 border border-border/70 px-3 py-1.5 text-[11px] text-muted-foreground">
+              Local feedback preview — messages are not sent over email from this client UI. Use direct email below to contact administrators.
+            </div>
+
             <div>
               <label htmlFor="contact-name" className="block text-xs font-semibold text-foreground mb-1">
                 Your Name

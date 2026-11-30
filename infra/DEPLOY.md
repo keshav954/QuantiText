@@ -94,13 +94,17 @@ docker compose -f docker-compose.prod.yml exec -T postgres psql -U quantitext -d
 docker compose -f docker-compose.prod.yml restart backend
 ```
 
-### 5. Seed Initial Data
+### 5. Bootstrap Admin / Seed Data (Non-Prod or Explicitly Authorized)
+> ⚠️ Do NOT seed default demo accounts onto a public production server unless you set strong `SEED_ADMIN_PASSWORD` credentials first.
 ```bash
-docker compose -f docker-compose.prod.yml exec -T backend python -m data.seed
+docker compose -f docker-compose.prod.yml exec -T \
+  -e ALLOW_DEMO_SEED=true \
+  -e SEED_ADMIN_PASSWORD='<StrongUniqueAdminPassword>' \
+  backend python -m data.seed --allow-prod-seed
 ```
 
-### 6. Reset Admin Password
-For production security, update the default password (`admin123`) for `admin@demo.local`:
+### 6. Reset Admin Password (If Needed)
+Update any bootstrap admin password immediately via `hash_password`:
 ```bash
 # Generate argon2 hash for your new password
 docker compose -f docker-compose.prod.yml exec -T backend python -c \

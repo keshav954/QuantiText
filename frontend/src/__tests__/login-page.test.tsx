@@ -22,7 +22,7 @@ describe('LoginPage', () => {
     document.body.appendChild(container)
   })
 
-  it('renders login form and credentials hint', () => {
+  it('renders login form with no hardcoded credentials and opens legal modals', () => {
     const root = createRoot(container)
     act(() => {
       root.render(
@@ -36,17 +36,30 @@ describe('LoginPage', () => {
 
     expect(container.textContent).toContain('QuantiText')
     expect(container.textContent).toContain('AI-powered Business Intelligence')
-    expect(container.textContent).toContain('Demo credentials')
 
     const emailInput = container.querySelector('#email') as HTMLInputElement
     const passwordInput = container.querySelector('#password') as HTMLInputElement
     const submitBtn = container.querySelector('#login-submit') as HTMLButtonElement
 
     expect(emailInput).not.toBeNull()
-    expect(emailInput.value).toBe('admin@demo.local')
+    expect(emailInput.value).toBe('')
     expect(passwordInput).not.toBeNull()
-    expect(passwordInput.value).toBe('admin123')
+    expect(passwordInput.value).toBe('')
     expect(submitBtn).not.toBeNull()
+
+    const privacyBtn = container.querySelector('#login-privacy-btn') as HTMLButtonElement
+    const termsBtn = container.querySelector('#login-terms-btn') as HTMLButtonElement
+    expect(privacyBtn).not.toBeNull()
+    expect(termsBtn).not.toBeNull()
+
+    act(() => {
+      privacyBtn.click()
+    })
+    expect(document.body.textContent).toContain('Privacy Policy')
+    const legalClose = document.body.querySelector('#legal-modal-close') as HTMLButtonElement
+    act(() => {
+      legalClose.click()
+    })
   })
 
   it('renders theme toggle and toggles between light and dark mode', () => {

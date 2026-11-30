@@ -144,6 +144,8 @@ async def simulate_what_if_scenario(
         demand_change_pct=payload.demand_change_pct,
         lead_time_delay_days=payload.lead_time_delay_days,
         product_id=payload.product_id,
+        limit=payload.limit,
+        offset=payload.offset,
     )
     await log_audit(
         db,

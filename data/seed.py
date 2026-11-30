@@ -20,6 +20,9 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
+import secrets
+import sys
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -34,11 +37,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT / "backend") not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT / "backend"))
 DATA_DIR = PROJECT_ROOT / "data"
 CACHE_FILE = DATA_DIR / "online_retail_ii.parquet"
-
-# We read DATABASE_URL_SYNC from env (or fallback for local dev)
-import os
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL_SYNC",
@@ -457,14 +459,19 @@ def seed_database(df: pd.DataFrame, reset: bool = False) -> None:
         )
         log.info("Created org: Demo Retail Co.")
 
-        # ── Admin user (password: admin123 — dev only) ───
-        admin_id = stable_uuid("admin-user")
-        try:
-            from app.core.security import hash_password
+        # ── Admin user (password from SEED_ADMIN_PASSWORD or ephemeral dev token) ───
+        from app.core.security import hash_password
 
-            hashed = hash_password("admin123")
-        except Exception:  # noqa: BLE001
-            hashed = "$argon2id$v=19$m=65536,t=3,p=4$aos+yPaeP1sTX2QTmi7l1w$uVbhovRHYTukKXwM+PFN3IzJblUzXMPgORaxFYdaHC4"
+        admin_password = os.getenv("SEED_ADMIN_PASSWORD", "").strip()
+        generated_password = False
+        if not admin_password:
+            admin_password = secrets.token_urlsafe(14)
+            generated_password = True
+        elif len(admin_password) < 8:
+            raise ValueError("SEED_ADMIN_PASSWORD must be at least 8 characters long.")
+
+        admin_id = stable_uuid("admin-user")
+        hashed = hash_password(admin_password)
         session.execute(
             text("""
                 INSERT INTO users (id, org_id, email, hashed_password, full_name, role, is_active)
@@ -479,7 +486,13 @@ def seed_database(df: pd.DataFrame, reset: bool = False) -> None:
                 "role": "admin",
             },
         )
-        log.info("Created admin user: admin@demo.local (password: admin123)")
+        if generated_password:
+            log.info(
+                "Created admin user: admin@demo.local (generated one-time dev password printed below — store it or set SEED_ADMIN_PASSWORD)"
+            )
+            print(f"[seed] admin@demo.local temporary password: {admin_password}")  # noqa: T201
+        else:
+            log.info("Created admin user: admin@demo.local (password set from SEED_ADMIN_PASSWORD)")
 
         # ── Categories ──────────────────────────────────
         categories = df["category"].unique()
@@ -904,7 +917,7 @@ def seed_database(df: pd.DataFrame, reset: bool = False) -> None:
         # ── Forecasts (Demonstration) ────────────────────
         log.info("Generating demonstration forecasts for top products...")
         forecast_count = 0
-        for sku, prod_id, name in prod_sku_list[:12]:
+        for sku, prod_id, _name in prod_sku_list[:12]:
             base_demand = float(rng.uniform(15.0, 50.0))
             for horizon in [7, 14, 30]:
                 for day_offset in range(1, horizon + 1):
@@ -1261,7 +1274,20 @@ def main() -> None:
         default=5,
         help="Number of years of historical data to generate (default: 5)",
     )
+    parser.add_argument(
+        "--allow-prod-seed",
+        action="store_true",
+        help="Allow running demo seed when DEBUG is not enabled",
+    )
     args = parser.parse_args()
+
+    is_dev = os.getenv("DEBUG", "false").lower() in ("1", "true", "yes")
+    allow_demo = os.getenv("ALLOW_DEMO_SEED", "false").lower() in ("1", "true", "yes")
+    if not is_dev and not allow_demo and not args.allow_prod_seed:
+        raise SystemExit(
+            "Refusing to run demo seed outside dev mode (DEBUG=true). "
+            "Pass --allow-prod-seed or set ALLOW_DEMO_SEED=true and SEED_ADMIN_PASSWORD if intentional."
+        )
 
     if args.synthetic:
         df = generate_synthetic_retail_data(years=args.years)

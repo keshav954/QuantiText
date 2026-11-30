@@ -16,11 +16,18 @@ from __future__ import annotations
 import json
 import logging
 import os
+import secrets
+import sys
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT / "backend") not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT / "backend"))
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger(__name__)
@@ -38,6 +45,13 @@ def stable_uuid(name: str) -> uuid.UUID:
 
 
 def enrich_data() -> None:
+    is_dev = os.getenv("DEBUG", "false").lower() in ("1", "true", "yes")
+    allow_demo = os.getenv("ALLOW_DEMO_SEED", "false").lower() in ("1", "true", "yes")
+    if not is_dev and not allow_demo:
+        raise SystemExit(
+            "Refusing to run demo enrichment outside dev mode (set DEBUG=true or ALLOW_DEMO_SEED=true)."
+        )
+
     engine = create_engine(DATABASE_URL)
     with Session(engine) as session:
         # Check org
@@ -66,25 +80,24 @@ def enrich_data() -> None:
 
         # ── 1. Demo Users (RBAC) ─────────────────────────────────
         log.info("Creating demo users across RBAC roles...")
-        try:
-            from app.core.security import hash_password
+        from app.core.security import hash_password
 
-            def get_hash(p: str) -> str:
-                return hash_password(p)
-        except Exception:  # noqa: BLE001
-            # Fallback pre-computed argon2 hashes for dev passwords
-            def get_hash(p: str) -> str:
-                return "$argon2id$v=19$m=65536,t=3,p=4$aos+yPaeP1sTX2QTmi7l1w$uVbhovRHYTukKXwM+PFN3IzJblUzXMPgORaxFYdaHC4"
+        env_pwds = {
+            "admin": os.getenv("SEED_ADMIN_PASSWORD", "").strip(),
+            "manager": os.getenv("SEED_MANAGER_PASSWORD", "").strip(),
+            "analyst": os.getenv("SEED_ANALYST_PASSWORD", "").strip(),
+            "viewer": os.getenv("SEED_VIEWER_PASSWORD", "").strip(),
+        }
 
         users = [
-            ("admin@demo.local", "admin123", "Admin User", "admin"),
-            ("manager@demo.local", "manager123", "Operational Manager", "manager"),
-            ("analyst@demo.local", "analyst123", "BI Data Analyst", "analyst"),
-            ("viewer@demo.local", "viewer123", "Executive Viewer", "viewer"),
+            ("admin@demo.local", env_pwds["admin"] or secrets.token_urlsafe(14), "Admin User", "admin", not env_pwds["admin"]),
+            ("manager@demo.local", env_pwds["manager"] or secrets.token_urlsafe(14), "Operational Manager", "manager", not env_pwds["manager"]),
+            ("analyst@demo.local", env_pwds["analyst"] or secrets.token_urlsafe(14), "BI Data Analyst", "analyst", not env_pwds["analyst"]),
+            ("viewer@demo.local", env_pwds["viewer"] or secrets.token_urlsafe(14), "Executive Viewer", "viewer", not env_pwds["viewer"]),
         ]
 
         user_map = {}
-        for email, pwd, name, role in users:
+        for email, pwd, name, role, generated in users:
             uid = stable_uuid(f"user-{email}")
             user_map[role] = uid
             session.execute(
@@ -100,11 +113,13 @@ def enrich_data() -> None:
                     "id": str(uid),
                     "org_id": str(org_id),
                     "email": email,
-                    "hash": get_hash(pwd),
+                    "hash": hash_password(pwd),
                     "name": name,
                     "role": role,
                 },
             )
+            if generated:
+                print(f"[enrich] {email} ({role}) temporary dev password: {pwd}")  # noqa: T201
         session.commit()
         log.info(
             "Upserted %d demo users with roles (admin, manager, analyst, viewer)",

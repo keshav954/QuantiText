@@ -4,6 +4,8 @@ Uses argon2 for password hashing per security rules.
 Uses python-jose for JWT encode/decode.
 """
 
+import logging
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher
@@ -11,6 +13,8 @@ from argon2.exceptions import VerificationError
 from jose import JWTError, jwt
 
 from app.core.config import settings
+
+log = logging.getLogger(__name__)
 
 # ── Password Hashing (argon2) ────────────────────────────
 
@@ -43,13 +47,18 @@ def create_access_token(
 ) -> str:
     """
     Create a signed JWT access token.
-    Payload includes 'sub' (user id), 'org' (org id), 'role', and 'exp'.
+    Payload includes 'sub', 'org', 'role', 'jti', 'iat', and 'exp'.
     """
     to_encode = data.copy()
-    expire = datetime.now(UTC) + (
-        expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    now = datetime.now(UTC)
+    expire = now + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
+    to_encode.update(
+        {
+            "jti": str(uuid.uuid4()),
+            "iat": int(now.timestamp()),
+            "exp": expire,
+        }
     )
-    to_encode.update({"exp": expire})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
@@ -63,3 +72,49 @@ def decode_access_token(token: str) -> dict | None:
         return payload
     except JWTError:
         return None
+
+
+async def revoke_token(redis, jti: str | None, ttl_seconds: int) -> None:
+    """Add a JWT ID (jti) to the free Redis revocation blocklist until expiry."""
+    if not jti or ttl_seconds <= 0:
+        return
+    try:
+        await redis.setex(f"auth:revoked:jti:{jti}", int(ttl_seconds), "1")
+    except Exception:
+        log.warning("Failed to revoke JWT jti=%s in Redis", jti)
+
+
+async def is_token_revoked(redis, jti: str | None) -> bool:
+    """Check whether a JWT ID (jti) has been explicitly revoked (logged out)."""
+    if not jti:
+        return False
+    try:
+        val = await redis.get(f"auth:revoked:jti:{jti}")
+        return bool(val and isinstance(val, (str, bytes, int)))
+    except Exception:
+        log.warning("Failed checking token revocation in Redis")
+        return False
+
+
+async def revoke_user_tokens_before(redis, user_id: str, ttl_seconds: int) -> None:
+    """Invalidate all previously issued tokens for user_id (e.g. on password change)."""
+    try:
+        ts = int(datetime.now(UTC).timestamp())
+        await redis.setex(f"auth:pwd_changed_at:{user_id}", max(ttl_seconds, 60), str(ts))
+    except Exception:
+        log.warning("Failed updating pwd_changed_at marker for user=%s", user_id)
+
+
+async def is_user_token_invalidated(redis, user_id: str, token_iat: int | float | None) -> bool:
+    """Check if the token was issued before the user's latest password change."""
+    if token_iat is None:
+        return False
+    try:
+        val = await redis.get(f"auth:pwd_changed_at:{user_id}")
+        if val and isinstance(val, (str, bytes, int)):
+            return int(token_iat) < int(val)
+    except (ValueError, TypeError):
+        return False
+    except Exception:
+        log.warning("Failed checking user token invalidation in Redis")
+    return False

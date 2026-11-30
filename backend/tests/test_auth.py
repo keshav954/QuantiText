@@ -200,7 +200,89 @@ def test_validate_production_settings_rejects_insecure_keys():
     with patch.object(settings, "DEBUG", True), patch.object(settings, "SECRET_KEY", "short"):
         validate_production_settings()  # should not raise
 
-    # 5. Strong key in DEBUG=False passes cleanly
+    # 5. Strong settings in DEBUG=False pass cleanly
     strong_key = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
-    with patch.object(settings, "DEBUG", False), patch.object(settings, "SECRET_KEY", strong_key):
+    with (
+        patch.object(settings, "DEBUG", False),
+        patch.object(settings, "SECRET_KEY", strong_key),
+        patch.object(
+            settings,
+            "DATABASE_URL",
+            "postgresql+asyncpg://quantitext:StrongDbPass99!@postgres:5432/quantitext",
+        ),
+        patch.object(
+            settings,
+            "DB_READONLY_URL",
+            "postgresql+asyncpg://bi_readonly:StrongRoPass88!@postgres:5432/quantitext",
+        ),
+        patch.object(settings, "REDIS_PASSWORD", "StrongRedisPass77!"),
+        patch.object(settings, "CORS_ORIGINS", "https://bi.company.com"),
+    ):
         validate_production_settings()  # should not raise
+
+    # 6. Superuser in DB_READONLY_URL or placeholder DB/Redis password fails closed
+    with (
+        patch.object(settings, "DEBUG", False),
+        patch.object(settings, "SECRET_KEY", strong_key),
+        patch.object(
+            settings,
+            "DATABASE_URL",
+            "postgresql+asyncpg://quantitext:changeme_dev_only@postgres:5432/quantitext",
+        ),
+    ):
+        with pytest.raises(SystemExit) as exc:
+            validate_production_settings()
+        assert exc.value.code == 1
+
+
+@pytest.mark.asyncio
+async def test_logout_revokes_token(async_client):
+    """POST /auth/logout should store token jti in Redis blocklist."""
+    from app.api.deps import get_current_user
+    from app.core.security import create_access_token
+    from tests.conftest import _test_app
+
+    fake_user = _make_fake_user(role="viewer")
+    _test_app.dependency_overrides[get_current_user] = lambda: fake_user
+    token = create_access_token({"sub": str(fake_user.id), "org": str(fake_user.org_id)})
+
+    try:
+        with (
+            patch("app.api.auth.revoke_token", new_callable=AsyncMock) as mock_revoke,
+            patch("app.api.auth.log_audit", new_callable=AsyncMock),
+        ):
+            response = await async_client.post(
+                "/api/v1/auth/logout",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        assert response.status_code == 200
+        assert response.json() == {"status": "logged_out"}
+        assert mock_revoke.called
+    finally:
+        _test_app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.asyncio
+async def test_delete_account_requires_password_and_deletes(async_client):
+    """DELETE /auth/me validates password and deletes the user account."""
+    from app.api.deps import get_current_user
+    from tests.conftest import _test_app
+
+    fake_user = _make_fake_user(role="viewer")
+    _test_app.dependency_overrides[get_current_user] = lambda: fake_user
+
+    try:
+        with patch("app.api.auth.auth_service") as mock_svc:
+            mock_svc.delete_user_account = AsyncMock(return_value=None)
+            with patch("app.api.auth.log_audit", new_callable=AsyncMock) as mock_audit:
+                response = await async_client.request(
+                    "DELETE",
+                    "/api/v1/auth/me",
+                    json={"current_password": "valid_password_123"},
+                    headers={"Authorization": "Bearer fake.token"},
+                )
+        assert response.status_code == 200
+        assert response.json() == {"status": "account_deleted"}
+        assert mock_audit.called
+    finally:
+        _test_app.dependency_overrides.pop(get_current_user, None)

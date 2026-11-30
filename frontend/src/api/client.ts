@@ -4,6 +4,7 @@
  */
 
 const API_BASE = '/api/v1'
+export const TOKEN_STORAGE_KEY = 'quantitext-token'
 
 class ApiError extends Error {
   constructor(
@@ -16,18 +17,27 @@ class ApiError extends Error {
   }
 }
 
+export function getAuthHeaders(extraHeaders?: HeadersInit): Record<string, string> {
+  const token =
+    typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_STORAGE_KEY) : null
+  const merged: Record<string, string> = {}
+  if (extraHeaders && !Array.isArray(extraHeaders) && !(extraHeaders instanceof Headers)) {
+    Object.assign(merged, extraHeaders)
+  }
+  if (token) {
+    merged['Authorization'] = `Bearer ${token}`
+  }
+  return merged
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const token = localStorage.getItem('quantitext-token')
-
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string> | undefined),
-  }
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...getAuthHeaders(options.headers),
   }
 
   const res = await fetch(`${API_BASE}${path}`, {
@@ -37,15 +47,14 @@ async function request<T>(
 
   if (!res.ok) {
     if (res.status === 401) {
-      localStorage.removeItem('quantitext-token')
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(TOKEN_STORAGE_KEY)
+      }
       if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
         window.location.href = '/login'
       }
     }
     const body = await res.json().catch(() => ({}))
-    // Extract a human-readable message from various error shapes:
-    //  - Our AppException: { error: "msg", detail: {...} }
-    //  - FastAPI HTTPException: { detail: "msg" } or { detail: [...] }
     const message =
       (typeof body.error === 'string' && body.error) ||
       (typeof body.detail === 'string' && body.detail) ||
@@ -60,13 +69,24 @@ async function request<T>(
   return res.json() as Promise<T>
 }
 
+export async function fetchTextWithAuth(path: string): Promise<string> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: getAuthHeaders(),
+  })
+  if (!res.ok) {
+    throw new ApiError(res.status, res.statusText)
+  }
+  return res.text()
+}
+
 export const api = {
   get: <T>(path: string) => request<T>(path, { method: 'GET' }),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
   put: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'PUT', body: body ? JSON.stringify(body) : undefined }),
-  delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  delete: <T>(path: string, body?: unknown) =>
+    request<T>(path, { method: 'DELETE', body: body ? JSON.stringify(body) : undefined }),
 }
 
 export { ApiError }

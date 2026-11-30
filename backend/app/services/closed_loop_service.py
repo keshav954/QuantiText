@@ -724,9 +724,9 @@ async def evaluate_recommendation_outcomes(
             text("""
                 UPDATE recommendations
                 SET parameters = :params
-                WHERE id = :id
+                WHERE id = :id AND org_id = :org_id
             """),
-            {"id": str(r["id"]), "params": json.dumps(params)},
+            {"id": str(r["id"]), "org_id": str(r["org_id"]), "params": json.dumps(params)},
         )
         results.append(
             {

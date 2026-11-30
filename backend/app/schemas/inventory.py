@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class InventoryItem(BaseModel):
@@ -72,9 +72,11 @@ class ReorderSuggestion(BaseModel):
 class WhatIfRequest(BaseModel):
     """Parameters for inventory what-if scenario simulation."""
 
-    demand_change_pct: float = 0.0  # e.g. +20.0 for 20% surge, -10.0 for drop
-    lead_time_delay_days: int = 0  # e.g. +7 days supplier delay
-    product_id: UUID | None = None  # None = simulate all products
+    demand_change_pct: float = Field(0.0, ge=-99.0, le=500.0)
+    lead_time_delay_days: int = Field(0, ge=0, le=365)
+    product_id: UUID | None = None
+    limit: int = Field(100, ge=1, le=500)
+    offset: int = Field(0, ge=0)
 
 
 class WhatIfItemResult(BaseModel):

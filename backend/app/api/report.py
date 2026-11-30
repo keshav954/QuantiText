@@ -15,10 +15,12 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import PlainTextResponse
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db, require_role
+from app.api.deps import get_current_user, get_db, get_redis, require_role
 from app.core.audit import get_client_ip, log_audit
+from app.core.rate_limit import enforce_ai_quota
 from app.models.user import User
 from app.schemas.report import (
     RecommendationDecision,
@@ -40,10 +42,14 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 )
 async def generate_report(
     body: ReportGenerateRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
     current_user: User = Depends(get_current_user),
 ) -> ReportDetail:
     """Generate a new business report with aggregated data and LLM narrative."""
+    await enforce_ai_quota(redis, org_id=current_user.org_id, user_id=current_user.id)
+
     result = await report_service.generate_report(
         db,
         org_id=current_user.org_id,
@@ -59,6 +65,7 @@ async def generate_report(
         resource_id=str(result["id"]),
         user_id=current_user.id,
         org_id=current_user.org_id,
+        ip_address=get_client_ip(request),
     )
 
     return ReportDetail(**result)

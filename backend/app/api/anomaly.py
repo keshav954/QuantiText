@@ -252,22 +252,61 @@ ws_manager = AlertConnectionManager()
 
 @router.websocket("/alerts/ws")
 async def alerts_websocket(websocket: WebSocket, token: str | None = Query(None)) -> None:
-    """Real-time alerts WebSocket connection with token authentication and org scoping."""
-    if not token:
+    """
+    Real-time alerts WebSocket connection with Origin validation, JWT & revocation check,
+    and active DB user/org verification.
+    """
+    from sqlalchemy import select
+
+    from app.core.config import settings
+    from app.core.database import AsyncSessionLocal
+    from app.core.redis import redis_pool
+    from app.core.security import (
+        decode_access_token,
+        is_token_revoked,
+        is_user_token_invalidated,
+    )
+
+    origin = websocket.headers.get("origin")
+    if origin and "*" not in settings.cors_origin_list and origin not in settings.cors_origin_list:
         await websocket.close(code=1008)
         return
 
-    from app.core.security import decode_access_token
+    if not token:
+        auth_header = websocket.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            token = auth_header[7:].strip()
+
+    if not token:
+        await websocket.close(code=1008)
+        return
 
     payload = decode_access_token(token)
     if not payload or not payload.get("sub"):
         await websocket.close(code=1008)
         return
 
-    org_id = str(payload.get("org") or payload.get("org_id") or "")
-    if not org_id:
+    user_id_str = str(payload["sub"])
+    if await is_token_revoked(redis_pool, payload.get("jti")):
         await websocket.close(code=1008)
         return
+    if await is_user_token_invalidated(redis_pool, user_id_str, payload.get("iat")):
+        await websocket.close(code=1008)
+        return
+
+    try:
+        parsed_uid = uuid.UUID(user_id_str)
+    except ValueError:
+        await websocket.close(code=1008)
+        return
+
+    async with AsyncSessionLocal() as db:
+        res = await db.execute(select(User).where(User.id == parsed_uid))
+        user = res.scalar_one_or_none()
+        if not user or not user.is_active:
+            await websocket.close(code=1008)
+            return
+        org_id = str(user.org_id)
 
     await ws_manager.connect(org_id, websocket)
     try:

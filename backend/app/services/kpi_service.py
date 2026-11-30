@@ -5,6 +5,7 @@ Queries the SQL views for fast aggregation.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import uuid
@@ -21,9 +22,10 @@ CACHE_TTL = 300
 
 
 def _cache_key(org_id: uuid.UUID, name: str, params: dict) -> str:
-    """Build a deterministic Redis cache key."""
-    param_str = "|".join(f"{k}={v}" for k, v in sorted(params.items()) if v is not None)
-    return f"kpi:{org_id}:{name}:{param_str}"
+    """Build a bounded deterministic Redis cache key."""
+    param_str = "|".join(f"{k}={str(v)[:80]}" for k, v in sorted(params.items()) if v is not None)
+    digest = hashlib.sha256(param_str.encode("utf-8")).hexdigest()[:24]
+    return f"kpi:{org_id}:{name}:{digest}"
 
 
 async def _get_cached(redis: Redis, key: str) -> dict | None:

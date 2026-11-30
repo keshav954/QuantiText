@@ -212,6 +212,24 @@ async def test_get_forecast_endpoint(async_client):
 
 
 @pytest.mark.asyncio
+async def test_get_forecast_force_retrain_forbidden_for_viewer(async_client):
+    """Viewer role cannot bypass /retrain RBAC via ?force_retrain=true."""
+    from app.api.deps import get_current_user
+    from tests.conftest import _test_app
+    from tests.test_auth import _make_fake_user
+
+    fake_viewer = _make_fake_user(role="viewer")
+    _test_app.dependency_overrides[get_current_user] = lambda: fake_viewer
+    prod_id = uuid.uuid4()
+
+    try:
+        response = await async_client.get(f"/api/v1/forecast/{prod_id}?force_retrain=true")
+        assert response.status_code == 403
+    finally:
+        _test_app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.asyncio
 async def test_retrain_forecast_endpoint(async_client):
     from app.api.deps import get_current_user
     from tests.conftest import _test_app

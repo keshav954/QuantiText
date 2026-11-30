@@ -54,24 +54,24 @@ class AutoProvider(LLMProvider):
     _PREFER_GEMINI: set[TaskType] = {TaskType.RECOMMENDATION}
 
     def _pick_provider(self, task_type: TaskType) -> LLMProvider:
-        """Pick the best available provider for this task type."""
-        if task_type in self._PREFER_GEMINI:
+        """Pick the best free/local-first available provider for this task type."""
+        if task_type in self._PREFER_GEMINI and settings.ALLOW_CLOUD_LLM_PRIORITY:
             if self._gemini.is_available:
-                log.debug("Auto: routing %s to Gemini (preferred)", task_type)
+                log.debug("Auto: routing %s to Gemini (explicit cloud opt-in)", task_type)
                 return self._gemini
             if self._ollama.is_available:
                 log.debug("Auto: Gemini unavailable, routing %s to Ollama", task_type)
                 return self._ollama
         else:
             if self._ollama.is_available:
-                log.debug("Auto: routing %s to Ollama (local)", task_type)
+                log.debug("Auto: routing %s to Ollama (local zero-cost)", task_type)
                 return self._ollama
-            if self._gemini.is_available:
+            if self._gemini.is_available and settings.ALLOW_CLOUD_LLM_PRIORITY:
                 log.debug("Auto: Ollama unavailable, routing %s to Gemini", task_type)
                 return self._gemini
 
         log.debug(
-            "Auto: Ollama/Gemini unconfigured, routing %s to OfflineFallbackProvider", task_type
+            "Auto: Ollama/cloud unconfigured, routing %s to OfflineFallbackProvider", task_type
         )
         return self._fallback
 

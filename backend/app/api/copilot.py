@@ -11,10 +11,12 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, Query, Request
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db, get_readonly_db, require_role
+from app.api.deps import get_current_user, get_db, get_readonly_db, get_redis, require_role
 from app.core.audit import get_client_ip, log_audit
+from app.core.rate_limit import enforce_ai_quota
 from app.models.user import User
 from app.schemas.copilot import (
     ChatMessage,
@@ -39,6 +41,7 @@ async def chat(
     request: Request,
     db: AsyncSession = Depends(get_db),
     readonly_db: AsyncSession = Depends(get_readonly_db),
+    redis: Redis = Depends(get_redis),
     current_user: User = Depends(get_current_user),
 ) -> ChatResponse:
     """
@@ -48,6 +51,8 @@ async def chat(
     ⚠️ Only aggregated data is sent to the LLM. Customer PII is never included.
     Generated SQL is validated before execution.
     """
+    await enforce_ai_quota(redis, org_id=current_user.org_id, user_id=current_user.id)
+
     result = await copilot_service.chat(
         db,
         readonly_db,
@@ -102,9 +107,9 @@ async def get_session(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[ChatMessage]:
-    """Load the message history for a specific session."""
+    """Load the message history for a specific session owned by the current user."""
     messages = await copilot_service.get_session_messages(
-        db, org_id=current_user.org_id, session_id=session_id
+        db, org_id=current_user.org_id, user_id=current_user.id, session_id=session_id
     )
     return [ChatMessage(**m) for m in messages]
 

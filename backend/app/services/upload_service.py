@@ -15,19 +15,28 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import uuid
+import zipfile
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import NotFoundError, ValidationError
+
 log = logging.getLogger(__name__)
+
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB hard cap
+ALLOWED_EXTENSIONS = {".csv", ".xlsx"}
+_SAFE_STORED_FILENAME_RE = re.compile(r"^[a-f0-9]{32}_[A-Za-z0-9._-]+\.(csv|xlsx)$")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
 def _get_upload_dir() -> Path:
-    """Return upload directory, creating it if necessary."""
+    """Return base upload directory, creating it if necessary."""
     if os.getenv("UPLOAD_DIR"):
         p = Path(os.environ["UPLOAD_DIR"])
     elif Path("/app/data").exists():
@@ -36,6 +45,67 @@ def _get_upload_dir() -> Path:
         p = Path("data/uploads")
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+def _get_org_upload_dir(org_id: uuid.UUID) -> Path:
+    """Return tenant-isolated upload directory for a specific organization."""
+    org_dir = _get_upload_dir() / str(org_id)
+    org_dir.mkdir(parents=True, exist_ok=True)
+    return org_dir
+
+
+def _sanitize_original_filename(raw_name: str) -> tuple[str, str]:
+    """Strip paths and unsafe characters, enforcing allowed CSV/XLSX extensions."""
+    leaf = PurePosixPath((raw_name or "upload.csv").replace("\\", "/")).name
+    stem = re.sub(r"[^A-Za-z0-9._-]", "_", Path(leaf).stem).strip("._-") or "upload"
+    suffix = Path(leaf).suffix.lower()
+    if suffix not in ALLOWED_EXTENSIONS:
+        raise ValidationError("Only .csv and .xlsx files are permitted.")
+    return f"{stem[:80]}{suffix}", suffix
+
+
+def _validate_upload_bytes(content: bytes, suffix: str) -> None:
+    """Verify non-empty size bounds and magic-byte/encoding consistency."""
+    if not content:
+        raise ValidationError("Uploaded file is empty.")
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise ValidationError(
+            f"File exceeds the maximum allowed size of {MAX_UPLOAD_BYTES // (1024 * 1024)} MB."
+        )
+    if suffix == ".xlsx":
+        if not (content.startswith(b"PK\x03\x04") or content.startswith(b"PK\x05\x06")):
+            raise ValidationError("Invalid .xlsx file signature.")
+    elif suffix == ".csv":
+        if b"\x00" in content[:8192]:
+            raise ValidationError("Binary content is not allowed in .csv uploads.")
+        try:
+            content[:8192].decode("utf-8-sig")
+        except UnicodeDecodeError:
+            try:
+                content[:8192].decode("latin-1")
+            except UnicodeDecodeError as exc:
+                raise ValidationError("CSV file must use UTF-8 or Latin-1 text encoding.") from exc
+
+
+def _resolve_org_upload_path(org_id: uuid.UUID, filename: str) -> Path:
+    """Resolve and strictly confine a stored upload filename to the caller's org directory."""
+    if not filename or not _SAFE_STORED_FILENAME_RE.match(filename):
+        raise ValidationError("Invalid uploaded filename reference.")
+
+    org_dir = _get_org_upload_dir(org_id).resolve()
+    candidate = (org_dir / filename).resolve()
+    if not candidate.is_relative_to(org_dir):
+        raise ValidationError("Access outside organization upload directory is forbidden.")
+    if not candidate.is_file():
+        raise NotFoundError("Uploaded file", filename)
+    return candidate
+
+
+def _neutralize_formula(value: object) -> object:
+    """Neutralize spreadsheet formula triggers in exported/previewed string cells."""
+    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
 
 
 # Known column synonyms for auto-detection
@@ -66,30 +136,36 @@ _TARGET_COLUMNS = [
 # ── Public API ─────────────────────────────────────────────────────────────────
 
 
-async def save_upload(filename: str, content: bytes) -> str:
-    """Save an uploaded file to the temp directory. Returns the stored filename."""
-    _get_upload_dir().mkdir(parents=True, exist_ok=True)
-    safe_name = f"{uuid.uuid4().hex}_{filename}"
-    path = _get_upload_dir() / safe_name
+async def save_upload(org_id: uuid.UUID, filename: str, content: bytes) -> str:
+    """Validate and save an uploaded file inside the org's isolated upload directory."""
+    clean_name, suffix = _sanitize_original_filename(filename)
+    _validate_upload_bytes(content, suffix)
+    org_dir = _get_org_upload_dir(org_id)
+    safe_name = f"{uuid.uuid4().hex}_{clean_name}"
+    path = org_dir / safe_name
     path.write_bytes(content)
-    log.info("Saved upload: %s (%d bytes)", safe_name, len(content))
+    log.info("Saved upload for org=%s: %s (%d bytes)", org_id, safe_name, len(content))
     return safe_name
 
 
-async def preview_upload(filename: str) -> dict:
+async def preview_upload(org_id: uuid.UUID, filename: str) -> dict:
     """
-    Read an uploaded file and auto-detect column mappings.
+    Read an uploaded file owned by org_id and auto-detect column mappings.
     Returns detected columns, suggested mappings, and sample rows.
     """
-    path = _get_upload_dir() / filename
+    path = _resolve_org_upload_path(org_id, filename)
     df = _read_file(path)
 
     # Auto-detect mappings
-    detected = list(df.columns)
+    detected = [str(c) for c in df.columns]
     mappings = _auto_map_columns(detected)
 
-    # Sample rows
-    sample = df.head(5).fillna("").to_dict(orient="records")
+    # Sample rows with spreadsheet formula neutralization
+    raw_sample = df.head(5).fillna("").to_dict(orient="records")
+    sample = [
+        {str(k): _neutralize_formula(v) for k, v in row.items()}
+        for row in raw_sample
+    ]
 
     return {
         "filename": filename,
@@ -100,12 +176,12 @@ async def preview_upload(filename: str) -> dict:
     }
 
 
-async def validate_upload(filename: str, mappings: list[dict]) -> dict:
+async def validate_upload(org_id: uuid.UUID, filename: str, mappings: list[dict]) -> dict:
     """
-    Validate the uploaded data against the target schema.
+    Validate the org-owned uploaded data against the target schema.
     Returns validation results with error details.
     """
-    path = _get_upload_dir() / filename
+    path = _resolve_org_upload_path(org_id, filename)
     df = _read_file(path)
 
     # Apply mappings
@@ -196,7 +272,7 @@ async def load_upload(
 
     Creates products, customers, orders, order_items, and daily_sales.
     """
-    path = _get_upload_dir() / filename
+    path = _resolve_org_upload_path(org_id, filename)
     df = _read_file(path)
 
     # Apply mappings
@@ -367,7 +443,7 @@ async def load_upload(
             "rows_loaded": 0,
             "products_created": 0,
             "orders_created": 0,
-            "message": f"Load failed: {e!s}",
+            "message": "Upload load failed due to a format or constraint error. Please check your file and mappings.",
         }
 
 
@@ -375,15 +451,21 @@ async def load_upload(
 
 
 def _read_file(path: Path) -> pd.DataFrame:
-    """Read CSV or Excel file into a DataFrame."""
+    """Read validated CSV or XLSX file into a DataFrame safely."""
     suffix = path.suffix.lower()
-    if suffix in (".xlsx", ".xls"):
-        return pd.read_excel(path, engine="openpyxl")
-    elif suffix == ".csv":
-        return pd.read_csv(path, encoding="utf-8-sig")
-    else:
-        # Try CSV as default
-        return pd.read_csv(path, encoding="utf-8-sig")
+    try:
+        if suffix == ".xlsx":
+            return pd.read_excel(path, engine="openpyxl")
+        if suffix == ".csv":
+            return pd.read_csv(path, encoding="utf-8-sig")
+        raise ValidationError("Unsupported upload file extension.")
+    except ValidationError:
+        raise
+    except (UnicodeDecodeError, pd.errors.ParserError, pd.errors.EmptyDataError, zipfile.BadZipFile, ValueError, OSError) as exc:
+        log.warning("Failed parsing upload %s: %s", path.name, exc)
+        raise ValidationError(
+            "Unable to parse uploaded file. Ensure it is a valid CSV or XLSX spreadsheet."
+        ) from exc
 
 
 def _auto_map_columns(source_columns: list[str]) -> list[dict]:

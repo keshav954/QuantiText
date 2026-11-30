@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -113,4 +113,57 @@ async def change_password(
 
     user.hashed_password = hash_password(new_password)
     db.add(user)
+    await db.commit()
+
+
+async def delete_user_account(
+    db: AsyncSession,
+    *,
+    user: User,
+    current_password: str,
+) -> None:
+    """
+    Verify current password and permanently delete the user's account
+    and personal chat sessions/messages. Prevents deleting the last active org admin.
+    """
+    if not verify_password(current_password, user.hashed_password):
+        raise ForbiddenError("Current password is incorrect")
+
+    if user.role == "admin":
+        res = await db.execute(
+            text("""
+                SELECT COUNT(*) FROM users
+                WHERE org_id = :org_id AND role = 'admin' AND is_active = TRUE AND id != :uid
+            """),
+            {"org_id": str(user.org_id), "uid": str(user.id)},
+        )
+        remaining_admins = res.scalar()
+        if isinstance(remaining_admins, int) and remaining_admins == 0:
+            raise ConflictError(
+                "Cannot delete the sole active administrator in your organization."
+            )
+
+    uid_str = str(user.id)
+    await db.execute(
+        text(
+            "DELETE FROM chat_messages WHERE session_id IN (SELECT id FROM chat_sessions WHERE user_id = :uid)"
+        ),
+        {"uid": uid_str},
+    )
+    await db.execute(
+        text("DELETE FROM chat_sessions WHERE user_id = :uid"),
+        {"uid": uid_str},
+    )
+    await db.execute(
+        text("UPDATE recommendations SET approved_by = NULL WHERE approved_by = :uid"),
+        {"uid": uid_str},
+    )
+    await db.execute(
+        text("UPDATE reports SET generated_by = NULL WHERE generated_by = :uid"),
+        {"uid": uid_str},
+    )
+    await db.execute(
+        text("DELETE FROM users WHERE id = :uid"),
+        {"uid": uid_str},
+    )
     await db.commit()

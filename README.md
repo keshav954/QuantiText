@@ -35,7 +35,7 @@ docker compose up --build
 | API Docs   | http://localhost:8000/docs    |
 | Frontend   | http://localhost:5173         |
 
-Login with the seeded demo credentials: **admin@demo.local** / **admin123**
+Log in with `admin@demo.local` and the `SEED_ADMIN_PASSWORD` configured in `.env` (or the one-time dev password printed by `python -m data.seed`).
 
 ### Development Commands
 

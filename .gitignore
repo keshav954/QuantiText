@@ -69,3 +69,6 @@ be.txt
 fe.txt
 build_*.txt
 up_log.txt
+
+# Security audit report (never commit or serve)
+AUDIT.md

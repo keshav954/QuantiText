@@ -232,6 +232,8 @@ async def simulate_what_if(
     demand_change_pct: float = 0.0,
     lead_time_delay_days: int = 0,
     product_id: uuid.UUID | None = None,
+    limit: int = 100,
+    offset: int = 0,
 ) -> dict:
     """
     Simulate inventory health, safety stock, and stockout risk under demand shocks
@@ -314,6 +316,7 @@ async def simulate_what_if(
 
     risk_rank = {"high": 0, "medium": 1, "low": 2, "none": 3}
     item_results.sort(key=lambda x: (risk_rank[x["stockout_risk"]], x["stockout_in_days"] or 9999))
+    paged_items = item_results[offset : offset + limit]
 
     scenario_name = f"Demand {demand_change_pct:+.0f}%, Supplier Lead Time +{lead_time_delay_days}d"
 
@@ -321,7 +324,7 @@ async def simulate_what_if(
         "scenario_name": scenario_name,
         "demand_change_pct": demand_change_pct,
         "lead_time_delay_days": lead_time_delay_days,
-        "items": item_results,
+        "items": paged_items,
         "total_stockout_risks": total_stockout_risks,
         "estimated_capital_impact": round(total_capital_impact, 2),
         "synthetic_notice": "⚠️ SYNTHETIC SIMULATION — All parameters and projections are simulated.",

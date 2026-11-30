@@ -23,6 +23,7 @@ import {
   Mail,
 } from 'lucide-react'
 import { AboutModal, ContactModal } from '@/components/common/about-contact-modal'
+import { LegalModal } from '@/components/common/legal-modal'
 import { UserProfileSection } from '@/components/layout/user-profile-section'
 
 const navItems = [
@@ -39,6 +40,7 @@ export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [contactOpen, setContactOpen] = useState(false)
+  const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null)
 
   return (
     <aside
@@ -133,11 +135,30 @@ export function Sidebar() {
         </button>
       </div>
 
-      {/* Synthetic data badge */}
+      {/* Synthetic data badge & legal links */}
       {!collapsed && (
-        <div className="px-4 pb-3">
+        <div className="px-4 pb-3 space-y-2">
           <div className="rounded-lg bg-warning/10 border border-warning/20 px-3 py-2">
             <p className="text-[10px] font-medium text-warning">⚠️ SYNTHETIC DATA</p>
+          </div>
+          <div className="flex items-center justify-center gap-3 text-[11px] text-muted-foreground">
+            <button
+              id="sidebar-privacy-btn"
+              type="button"
+              onClick={() => setLegalDoc('privacy')}
+              className="hover:text-foreground hover:underline focus-ring rounded"
+            >
+              Privacy Policy
+            </button>
+            <span>•</span>
+            <button
+              id="sidebar-terms-btn"
+              type="button"
+              onClick={() => setLegalDoc('terms')}
+              className="hover:text-foreground hover:underline focus-ring rounded"
+            >
+              Terms
+            </button>
           </div>
         </div>
       )}
@@ -145,6 +166,7 @@ export function Sidebar() {
       {/* Individual Modals */}
       <AboutModal isOpen={aboutOpen} onClose={() => setAboutOpen(false)} />
       <ContactModal isOpen={contactOpen} onClose={() => setContactOpen(false)} />
+      <LegalModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
     </aside>
   )
 }

@@ -3,8 +3,7 @@
  */
 
 import { useMutation } from '@tanstack/react-query'
-
-const API_BASE = '/api/v1'
+import { apiFetch } from './client'
 
 // ── Types ────────────────────────────────────────────────
 
@@ -42,52 +41,29 @@ export interface UploadResult {
 // ── Functions ────────────────────────────────────────────
 
 export async function uploadFile(file: File): Promise<{ filename: string; size_bytes: number }> {
-  const token = localStorage.getItem('quantitext-token')
   const form = new FormData()
   form.append('file', file)
-
-  const res = await fetch(`${API_BASE}/admin/upload`, {
+  return apiFetch<{ filename: string; size_bytes: number }>('/admin/upload', {
     method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: form,
   })
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new Error(body.detail ?? 'Upload failed')
-  }
-  return res.json()
 }
 
 export async function previewUpload(filename: string): Promise<UploadPreviewResponse> {
-  const token = localStorage.getItem('quantitext-token')
-  const res = await fetch(`${API_BASE}/admin/upload/preview`, {
+  return apiFetch<UploadPreviewResponse>('/admin/upload/preview', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
     body: JSON.stringify({ filename }),
   })
-  if (!res.ok) throw new Error('Preview failed')
-  return res.json()
 }
 
 export async function validateUpload(
   filename: string,
   mappings: ColumnMapping[],
 ): Promise<UploadValidationResult> {
-  const token = localStorage.getItem('quantitext-token')
-  const res = await fetch(`${API_BASE}/admin/upload/validate`, {
+  return apiFetch<UploadValidationResult>('/admin/upload/validate', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
     body: JSON.stringify({ filename, mappings }),
   })
-  if (!res.ok) throw new Error('Validation failed')
-  return res.json()
 }
 
 export async function confirmUpload(
@@ -95,17 +71,10 @@ export async function confirmUpload(
   mappings: ColumnMapping[],
   replaceExisting: boolean,
 ): Promise<UploadResult> {
-  const token = localStorage.getItem('quantitext-token')
-  const res = await fetch(`${API_BASE}/admin/upload/confirm`, {
+  return apiFetch<UploadResult>('/admin/upload/confirm', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
     body: JSON.stringify({ filename, mappings, replace_existing: replaceExisting }),
   })
-  if (!res.ok) throw new Error('Load failed')
-  return res.json()
 }
 
 // ── Hooks ────────────────────────────────────────────────

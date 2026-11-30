@@ -3,8 +3,12 @@ Custom exception classes and FastAPI exception handlers.
 Centralised so all error responses have a consistent shape.
 """
 
+import logging
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+
+log = logging.getLogger(__name__)
 
 
 class AppException(Exception):
@@ -61,5 +65,17 @@ def register_exception_handlers(app: FastAPI) -> None:
             content={
                 "error": exc.detail if isinstance(exc.detail, str) else "HTTP error",
                 "detail": exc.detail if isinstance(exc.detail, dict) else {},
+            },
+            headers=exc.headers,
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        log.exception("Unhandled server exception on %s %s: %s", request.method, request.url.path, exc)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": "An unexpected internal error occurred. Please try again later.",
+                "detail": {},
             },
         )

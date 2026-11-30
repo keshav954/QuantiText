@@ -46,6 +46,7 @@ class GeminiProvider(LLMProvider):
             google_api_key=self._api_key,
             temperature=temperature,
             max_output_tokens=max_tokens,
+            timeout=settings.GEMINI_TIMEOUT_SECONDS,
         )
 
     def _build_messages(

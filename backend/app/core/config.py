@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -58,6 +59,10 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "auto"  # ollama | gemini | auto
     GEMINI_API_KEY: str = ""
     LLM_MODEL: str = "gemini-3.5-flash"
+    GEMINI_TIMEOUT_SECONDS: float = 30.0
+    ALLOW_CLOUD_LLM_PRIORITY: bool = False  # Keep free local-first routing unless opted in
+    AI_RPM_PER_USER: int = 20
+    AI_DAILY_QUOTA_PER_USER: int = 150
 
     # ── Ollama (local LLM) ───────────────────────────────
     OLLAMA_BASE_URL: str = "http://ollama:11434"
@@ -94,11 +99,27 @@ _INSECURE_SECRET_SUBSTRINGS = (
     "quantitext",
 )
 
+_INSECURE_PASSWORD_SUBSTRINGS = (
+    "changeme",
+    "set_strong",
+    "placeholder",
+    "password",
+    "example",
+)
+
+
+def _is_weak_password(pw: str | None) -> bool:
+    if not pw:
+        return True
+    lower = pw.lower().strip()
+    return any(sub in lower for sub in _INSECURE_PASSWORD_SUBSTRINGS)
+
 
 def validate_production_settings() -> None:
     """
     Called at startup. Refuses to boot in production with insecure defaults or placeholders.
-    Rejects keys shorter than 32 characters or containing placeholder words.
+    Enforces strong SECRET_KEY, non-placeholder DB/Redis passwords, bi_readonly isolation,
+    and explicit CORS origins.
     """
     if not settings.DEBUG:
         key = settings.SECRET_KEY.lower().strip()
@@ -109,8 +130,29 @@ def validate_production_settings() -> None:
         ):
             log.critical(
                 "FATAL: Insecure SECRET_KEY detected in production environment. "
-                "SECRET_KEY must be at least 32 characters long and cannot be a placeholder "
-                "(rejected if shorter than 32 characters or contains 'generate', 'change', 'set_strong'). "
+                "SECRET_KEY must be at least 32 characters long and cannot be a placeholder. "
                 "Generate a cryptographically secure key with: openssl rand -hex 32"
             )
+            sys.exit(1)
+
+        db_pw = urlsplit(settings.DATABASE_URL).password
+        if _is_weak_password(db_pw):
+            log.critical("FATAL: Weak or placeholder DATABASE_URL password detected in production.")
+            sys.exit(1)
+
+        ro_parts = urlsplit(settings.DB_READONLY_URL)
+        if ro_parts.username == "quantitext" or _is_weak_password(ro_parts.password):
+            log.critical(
+                "FATAL: DB_READONLY_URL in production must use dedicated bi_readonly role "
+                "with a strong non-placeholder password."
+            )
+            sys.exit(1)
+
+        redis_pw = settings.REDIS_PASSWORD or urlsplit(settings.REDIS_URL).password
+        if _is_weak_password(redis_pw):
+            log.critical("FATAL: Missing or placeholder Redis password detected in production.")
+            sys.exit(1)
+
+        if "*" in settings.cors_origin_list:
+            log.critical("FATAL: Wildcard '*' is forbidden in CORS_ORIGINS in production.")
             sys.exit(1)

@@ -34,6 +34,9 @@ def _mock_redis():
     r.ping = AsyncMock(return_value=True)
     r.get = AsyncMock(return_value=None)
     r.set = AsyncMock(return_value=True)
+    r.setex = AsyncMock(return_value=True)
+    r.incr = AsyncMock(return_value=1)
+    r.expire = AsyncMock(return_value=True)
     r.delete = AsyncMock(return_value=True)
     return r
 

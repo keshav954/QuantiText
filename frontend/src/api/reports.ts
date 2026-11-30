@@ -3,7 +3,7 @@
  */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api } from '@/api/client'
+import { api, fetchTextWithAuth } from '@/api/client'
 
 // ── Types ────────────────────────────────────────────────
 
@@ -93,12 +93,7 @@ export function useDecideRecommendation() {
 }
 
 export async function downloadPurchaseOrder(recommendationId: string): Promise<void> {
-  const token = localStorage.getItem('quantitext-token')
-  const res = await fetch(`/api/v1/reports/recommendations/${recommendationId}/po`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  })
-  if (!res.ok) throw new Error('Failed to download purchase order')
-  const text = await res.text()
+  const text = await fetchTextWithAuth(`/reports/recommendations/${recommendationId}/po`)
   const blob = new Blob([text], { type: 'text/plain' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

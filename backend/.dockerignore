@@ -38,6 +38,10 @@ mlruns/
 # Alembic cache
 migrations/versions/__pycache__/
 
+# Secrets / Environment files
+.env
+.env.*
+
 # Docker
 Dockerfile
 docker-compose*.yml

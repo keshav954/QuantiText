@@ -65,12 +65,27 @@ async def log_audit(
         log.exception("Failed to write audit log entry: action=%s resource=%s", action, resource)
 
 
+def mask_email(email: str) -> str:
+    """Mask an email address for safe security/audit logging (e.g. a***@demo.local)."""
+    if "@" not in email:
+        return "***"
+    local, domain = email.split("@", 1)
+    prefix = local[:2] if len(local) >= 2 else local[:1]
+    return f"{prefix}***@{domain}"
+
+
 def get_client_ip(request) -> str | None:
-    """Extract client IP from a FastAPI/Starlette request, handling proxies."""
+    """Extract trusted client IP from proxy headers without trusting spoofable XFF prefix."""
     if hasattr(request, "headers"):
+        real_ip = request.headers.get("x-real-ip")
+        if real_ip and real_ip.strip():
+            return real_ip.strip()[:64]
         forwarded = request.headers.get("x-forwarded-for")
         if forwarded:
-            return forwarded.split(",")[0].strip()
+            parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+            if parts:
+                # Rightmost hop was appended by our trusted reverse proxy (NGINX)
+                return parts[-1][:64]
     if hasattr(request, "client") and request.client:
         return request.client.host
     return None

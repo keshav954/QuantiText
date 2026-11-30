@@ -9,7 +9,6 @@ import pytest
 from app.services.copilot_service import (
     _infer_chart_type,
     _inject_org_id,
-    _validate_sql,
     validate_and_secure_sql,
 )
 
@@ -103,48 +102,66 @@ def test_validate_and_secure_sql_supporting_tables():
     assert "categories" in secured
 
 
-def test_valid_select_passes():
-    sql = "SELECT * FROM v_kpi_daily WHERE org_id = 'xxx' LIMIT 10"
-    result = _validate_sql(sql)
-    assert result.upper().startswith("SELECT")
+def test_validate_and_secure_sql_enforces_limit_cap():
+    org_id = "11111111-1111-1111-1111-111111111111"
+    no_limit = validate_and_secure_sql("SELECT * FROM v_kpi_daily", org_id)
+    assert "LIMIT 200" in no_limit.upper()
+
+    oversized = validate_and_secure_sql("SELECT * FROM v_kpi_daily LIMIT 9999", org_id)
+    assert "LIMIT 200" in oversized.upper()
 
 
 def test_strips_markdown_fences():
-    sql = "```sql\nSELECT 1\n```"
-    result = _validate_sql(sql)
-    assert result == "SELECT 1"
+    sql = "```sql\nSELECT total_revenue FROM v_kpi_daily\n```"
+    result = validate_and_secure_sql(sql, "11111111-1111-1111-1111-111111111111")
+    assert result.upper().startswith("SELECT")
 
 
 def test_strips_markdown_fences_no_lang():
-    sql = "```\nSELECT 1\n```"
-    result = _validate_sql(sql)
-    assert result == "SELECT 1"
+    sql = "```\nSELECT total_revenue FROM v_kpi_daily\n```"
+    result = validate_and_secure_sql(sql, "11111111-1111-1111-1111-111111111111")
+    assert result.upper().startswith("SELECT")
 
 
 def test_rejects_insert():
-    with pytest.raises(ValueError, match="not a SELECT"):
-        _validate_sql("INSERT INTO users VALUES (1, 2)")
+    with pytest.raises(ValueError):
+        validate_and_secure_sql(
+            "INSERT INTO users VALUES (1, 2)",
+            "11111111-1111-1111-1111-111111111111",
+        )
 
 
 def test_rejects_delete():
-    with pytest.raises(ValueError, match="not a SELECT"):
-        _validate_sql("DELETE FROM users")
+    with pytest.raises(ValueError):
+        validate_and_secure_sql(
+            "DELETE FROM users",
+            "11111111-1111-1111-1111-111111111111",
+        )
 
 
 def test_rejects_drop():
     with pytest.raises(ValueError, match="Dangerous"):
-        _validate_sql("SELECT 1; DROP TABLE users")
+        validate_and_secure_sql(
+            "SELECT * FROM v_kpi_daily; DROP TABLE users",
+            "11111111-1111-1111-1111-111111111111",
+        )
 
 
 def test_rejects_update_in_cte():
     """UPDATE inside a seemingly valid query must be caught."""
     with pytest.raises(ValueError):
-        _validate_sql("SELECT id FROM (UPDATE users SET role='admin' RETURNING id) t")
+        validate_and_secure_sql(
+            "SELECT id FROM (UPDATE users SET role='admin' RETURNING id) t",
+            "11111111-1111-1111-1111-111111111111",
+        )
 
 
 def test_rejects_exec():
     with pytest.raises(ValueError, match="Dangerous"):
-        _validate_sql("SELECT 1; EXEC sp_executesql('DROP TABLE x')")
+        validate_and_secure_sql(
+            "SELECT * FROM v_kpi_daily; EXEC sp_executesql('DROP TABLE x')",
+            "11111111-1111-1111-1111-111111111111",
+        )
 
 
 def test_org_id_injection():
