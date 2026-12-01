@@ -111,7 +111,7 @@ export function TopBar() {
 
             {showPresets && (
               <div
-                className="absolute right-0 top-full z-50 mt-2 w-56 rounded-xl border border-border bg-popover/98 p-2 shadow-xl shadow-slate-900/10 dark:shadow-2xl dark:shadow-black/40 backdrop-blur-md animate-fade-in ring-1 ring-border"
+                className="absolute right-0 top-full z-50 mt-2 w-56 rounded-xl border border-border bg-popover text-popover-foreground p-2 shadow-xl shadow-slate-900/15 dark:shadow-2xl dark:shadow-black/60 animate-fade-in ring-1 ring-border"
                 role="listbox"
               >
                 {presets.map(({ label, days }) => (
