@@ -194,13 +194,12 @@ class LightGBMForecaster:
         if len(self._calibration_residuals) >= 10:
             q_low = float(np.percentile(self._calibration_residuals, 10))
             q_high = float(np.percentile(self._calibration_residuals, 90))
+            lower = np.clip(point + q_low, 0, None)
+            upper = point + q_high
         else:
             # Fallback: ±20% of point forecast
-            q_low = -0.20
-            q_high = 0.20
-
-        lower = np.clip(point + q_low, 0, None)
-        upper = point + q_high
+            lower = np.clip(point * 0.80, 0, None)
+            upper = point * 1.20
 
         return {"point": point, "lower": lower, "upper": upper}
 

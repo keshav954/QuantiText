@@ -95,4 +95,12 @@ describe('Reports API Types', () => {
     expect(response.pending_count).toBe(3)
     expect(response.total).toBe(15)
   })
+
+  it('exposes PDF and TXT export helpers for reports and purchase orders', async () => {
+    const mod = await import('@/api/reports')
+    expect(typeof mod.downloadReportPdf).toBe('function')
+    expect(typeof mod.downloadPurchaseOrder).toBe('function')
+    expect(typeof mod.downloadPurchaseOrderPdf).toBe('function')
+    expect(typeof mod.useEvaluateOutcomes).toBe('function')
+  })
 })

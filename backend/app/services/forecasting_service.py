@@ -231,6 +231,10 @@ async def get_forecast(
     model.train(series)
     predictions = model.predict(horizon)
     shap_features = model.explain(series)
+    try:
+        model.save()
+    except Exception:
+        log.debug("Could not persist model artifact for product=%s", product_id, exc_info=True)
 
     mape = eval_metrics.get("mape")
     rmse = eval_metrics.get("rmse")
@@ -274,8 +278,8 @@ async def get_forecast(
     result = {
         "product_id": str(product_id),
         "model_name": "lightgbm",
-        "mape": round(mape, 2) if mape and not np.isnan(mape) else None,
-        "rmse": round(rmse, 2) if rmse and not np.isnan(rmse) else None,
+        "mape": round(mape, 2) if mape is not None and not np.isnan(mape) else None,
+        "rmse": round(rmse, 2) if rmse is not None and not np.isnan(rmse) else None,
         "horizon_days": horizon,
         "forecasts": [
             {
@@ -326,11 +330,21 @@ async def _load_stored_forecast(
 
     model_name = rows[0][5]
     mape = float(rows[0][6]) if rows[0][6] is not None else None
+    shap_features: dict[str, float] = {}
+    try:
+        from ml.lgbm_model import LightGBMForecaster
+
+        saved = LightGBMForecaster.load(str(product_id))
+        if saved and getattr(saved, "_feature_importance", None):
+            shap_features = {k: round(float(v), 4) for k, v in saved._feature_importance.items()}
+    except Exception:
+        log.debug("Could not load SHAP importances for product=%s", product_id, exc_info=True)
 
     return {
         "product_id": str(product_id),
         "model_name": model_name,
         "mape": mape,
+        "rmse": None,
         "horizon_days": horizon,
         "forecasts": [
             {
@@ -341,7 +355,7 @@ async def _load_stored_forecast(
             }
             for r in rows
         ],
-        "shap_features": {},
+        "shap_features": shap_features,
     }
 
 
@@ -375,7 +389,7 @@ async def list_product_forecasts(
             "sku": r["sku"],
             "from_date": str(r["from_date"]),
             "to_date": str(r["to_date"]),
-            "avg_mape": round(float(r["avg_mape"]), 2) if r["avg_mape"] else None,
+            "avg_mape": round(float(r["avg_mape"]), 2) if r["avg_mape"] is not None else None,
             "model_name": r["model_name"],
             "last_trained": str(r["last_trained"]),
         }

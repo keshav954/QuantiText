@@ -141,3 +141,57 @@ async def test_export_report_pdf_endpoint(async_client):
                 assert response.content.startswith(b"%PDF")
     finally:
         _test_app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.asyncio
+async def test_aggregate_data_maps_inventory_status_labels():
+    """_aggregate_data must query `status_label` on v_inventory_status and map to report keys."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from app.services.report_service import _aggregate_data
+
+    db = AsyncMock()
+    kpi_res = MagicMock(
+        mappings=MagicMock(
+            return_value=MagicMock(
+                first=MagicMock(
+                    return_value={
+                        "total_revenue": 1000.0,
+                        "total_orders": 10,
+                        "avg_order_value": 100.0,
+                        "unique_customers": 8,
+                    }
+                )
+            )
+        )
+    )
+    tp_res = MagicMock(mappings=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[]))))
+    inv_res = MagicMock(
+        mappings=MagicMock(
+            return_value=MagicMock(
+                all=MagicMock(
+                    return_value=[
+                        {"status_label": "out_of_stock", "cnt": 2},
+                        {"status_label": "low_stock", "cnt": 5},
+                        {"status_label": "overstock", "cnt": 1},
+                        {"status_label": "healthy", "cnt": 20},
+                    ]
+                )
+            )
+        )
+    )
+    anom_res = MagicMock(
+        mappings=MagicMock(
+            return_value=MagicMock(
+                first=MagicMock(return_value={"total_active": 0, "critical": 0, "warnings": 0})
+            )
+        )
+    )
+    rec_res = MagicMock(scalar_one=MagicMock(return_value=3))
+    db.execute.side_effect = [kpi_res, tp_res, inv_res, anom_res, rec_res]
+
+    agg = await _aggregate_data(db, uuid.uuid4())
+    assert agg["inventory_flags"] == {"critical": 2, "low": 5, "overstock": 1, "healthy": 20}
+    inv_sql = str(db.execute.call_args_list[2].args[0])
+    assert "status_label" in inv_sql
+    assert "stock_status" not in inv_sql

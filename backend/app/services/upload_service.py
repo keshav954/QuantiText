@@ -17,8 +17,9 @@ import logging
 import os
 import re
 import uuid
+import warnings
 import zipfile
-from datetime import datetime
+from datetime import UTC
 from pathlib import Path, PurePosixPath
 
 import pandas as pd
@@ -162,10 +163,7 @@ async def preview_upload(org_id: uuid.UUID, filename: str) -> dict:
 
     # Sample rows with spreadsheet formula neutralization
     raw_sample = df.head(5).fillna("").to_dict(orient="records")
-    sample = [
-        {str(k): _neutralize_formula(v) for k, v in row.items()}
-        for row in raw_sample
-    ]
+    sample = [{str(k): _neutralize_formula(v) for k, v in row.items()} for row in raw_sample]
 
     return {
         "filename": filename,
@@ -221,7 +219,7 @@ async def validate_upload(org_id: uuid.UUID, filename: str, mappings: list[dict]
 
     # Date column
     if "invoice_date" in df.columns:
-        dates = pd.to_datetime(df["invoice_date"], errors="coerce", dayfirst=True)
+        dates = _parse_dates(df["invoice_date"])
         bad_dates = dates.isna() & df["invoice_date"].notna()
         bad_count = bad_dates.sum()
         if bad_count > 0:
@@ -270,24 +268,38 @@ async def load_upload(
     """
     Load validated upload into the standard schema.
 
-    Creates products, customers, orders, order_items, and daily_sales.
+    Creates products, synthetic baseline inventory rows, customers, orders, order_items,
+    and daily_sales (with region when country is mapped).
     """
     path = _resolve_org_upload_path(org_id, filename)
     df = _read_file(path)
 
     # Apply mappings
-    rename_map = {m["source_column"]: m["target_column"] for m in mappings}
+    rename_map = {
+        m["source_column"]: m["target_column"] for m in mappings if m.get("target_column")
+    }
     df = df.rename(columns=rename_map)
 
     # Clean data
     if "quantity" in df.columns:
         df["quantity"] = pd.to_numeric(df["quantity"], errors="coerce").fillna(0).astype(int)
-    if "unit_price" in df.columns:
-        df["unit_price"] = pd.to_numeric(df["unit_price"], errors="coerce").fillna(0)
-    if "invoice_date" in df.columns:
-        df["invoice_date"] = pd.to_datetime(df["invoice_date"], errors="coerce", dayfirst=True)
     else:
-        df["invoice_date"] = datetime.now()
+        df["quantity"] = 0
+    if "unit_price" in df.columns:
+        df["unit_price"] = pd.to_numeric(df["unit_price"], errors="coerce").fillna(0.0)
+    else:
+        df["unit_price"] = 0.0
+    if "invoice_date" in df.columns:
+        df["invoice_date"] = _parse_dates(df["invoice_date"])
+        df = df[df["invoice_date"].notna()].copy()
+    else:
+        df["invoice_date"] = pd.Timestamp.now(tz=UTC)
+
+    # Ensure timezone-aware UTC timestamps for PostgreSQL DateTime(timezone=True)
+    if getattr(df["invoice_date"].dt, "tz", None) is None:
+        df["invoice_date"] = df["invoice_date"].dt.tz_localize(UTC)
+    else:
+        df["invoice_date"] = df["invoice_date"].dt.tz_convert(UTC)
 
     # Filter valid rows
     df = df[df["quantity"] != 0].copy()
@@ -313,117 +325,246 @@ async def load_upload(
                 {"org_id": org_str},
             )
 
-        # Create missing products
+        # Create/resolve products and initialize baseline synthetic inventory for new SKUs
+        product_ids_by_sku: dict[str, str] = {}
         if "sku" in df.columns:
-            unique_skus = df[["sku"]].drop_duplicates()
-            if "product_name" in df.columns:
-                unique_skus = df[["sku", "product_name"]].drop_duplicates(subset=["sku"])
-
+            unique_skus = (
+                df[["sku", "product_name"]].drop_duplicates(subset=["sku"])
+                if "product_name" in df.columns
+                else df[["sku"]].drop_duplicates()
+            )
             for _, row in unique_skus.iterrows():
-                sku = str(row.get("sku", ""))[:50]
+                sku = str(row.get("sku", "")).strip()[:50]
                 if not sku:
                     continue
 
-                # Check if product exists
                 existing = await db.execute(
-                    text("SELECT id FROM products WHERE org_id = :org_id AND sku = :sku"),
+                    text("SELECT id FROM products WHERE org_id = :org_id AND sku = :sku LIMIT 1"),
                     {"org_id": org_str, "sku": sku},
                 )
-                if existing.first():
+                existing_row = existing.first()
+                if existing_row:
+                    product_ids_by_sku[sku] = str(existing_row[0])
                     continue
 
-                name = str(row.get("product_name", sku))[:200]
-                price = (
-                    float(df[df["sku"] == sku]["unit_price"].median())
-                    if "unit_price" in df.columns
-                    else 0
-                )
+                prod_id = str(uuid.uuid4())
+                name = str(row.get("product_name") or sku)[:200]
+                price = float(df[df["sku"].astype(str).str.strip() == sku]["unit_price"].median())
 
                 await db.execute(
                     text("""
                         INSERT INTO products (id, org_id, sku, name, unit_price, is_active)
                         VALUES (:id, :org_id, :sku, :name, :price, TRUE)
                     """),
+                    {"id": prod_id, "org_id": org_str, "sku": sku, "name": name, "price": price},
+                )
+                await db.execute(
+                    text("""
+                        INSERT INTO inventory
+                            (id, org_id, product_id, stock_on_hand, reorder_point, lead_time_days, min_order_qty, unit_cost, holding_cost_pct)
+                        VALUES
+                            (:id, :org_id, :product_id, 100, 25, 7, 20, :unit_cost, 0.20)
+                        ON CONFLICT (product_id) DO NOTHING
+                    """),
                     {
                         "id": str(uuid.uuid4()),
                         "org_id": org_str,
-                        "sku": sku,
-                        "name": name,
-                        "price": price,
+                        "product_id": prod_id,
+                        "unit_cost": round(price * 0.6, 2) if price > 0 else 10.0,
                     },
                 )
+                product_ids_by_sku[sku] = prod_id
                 products_created += 1
 
-        # Create orders and order items
-        if "invoice_no" in df.columns:
-            for invoice_no, group in df.groupby("invoice_no"):
-                inv_date = (
-                    group["invoice_date"].iloc[0]
-                    if "invoice_date" in group.columns
-                    else datetime.now()
+        # Create/resolve customers if customer_id is mapped
+        customer_ids_by_code: dict[str, str] = {}
+        if "customer_id" in df.columns:
+            has_country = "country" in df.columns
+            unique_custs = (
+                df[["customer_id", "country"]]
+                .dropna(subset=["customer_id"])
+                .drop_duplicates(subset=["customer_id"])
+                if has_country
+                else df[["customer_id"]].dropna(subset=["customer_id"]).drop_duplicates()
+            )
+            for _, row in unique_custs.iterrows():
+                code = str(row["customer_id"]).strip()[:100]
+                if not code:
+                    continue
+                existing_cust = await db.execute(
+                    text(
+                        "SELECT id FROM customers WHERE org_id = :org_id AND customer_code = :code LIMIT 1"
+                    ),
+                    {"org_id": org_str, "code": code},
                 )
-                total = (
-                    float((group["quantity"] * group["unit_price"]).sum())
-                    if "unit_price" in group.columns
-                    else 0
-                )
+                cust_row = existing_cust.first()
+                if cust_row:
+                    customer_ids_by_code[code] = str(cust_row[0])
+                    continue
 
-                order_id = uuid.uuid4()
+                cust_uuid = str(uuid.uuid4())
+                country_val = (
+                    str(row["country"]).strip()[:100]
+                    if has_country and pd.notna(row.get("country"))
+                    else None
+                )
                 await db.execute(
                     text("""
-                        INSERT INTO orders (id, org_id, invoice_no, invoice_date, total_amount)
-                        VALUES (:id, :org_id, :invoice_no, :invoice_date, :total)
-                        ON CONFLICT DO NOTHING
+                        INSERT INTO customers (id, org_id, customer_code, country, region)
+                        VALUES (:id, :org_id, :code, :country, :region)
                     """),
                     {
-                        "id": str(order_id),
+                        "id": cust_uuid,
                         "org_id": org_str,
-                        "invoice_no": str(invoice_no)[:50],
+                        "code": code,
+                        "country": country_val,
+                        "region": country_val,
+                    },
+                )
+                customer_ids_by_code[code] = cust_uuid
+
+        # Create orders and order_items (skip duplicates when appending)
+        if "invoice_no" in df.columns:
+            for invoice_no, group in df.groupby("invoice_no"):
+                inv_str = str(invoice_no).strip()[:50]
+                if not inv_str:
+                    continue
+
+                existing_order = await db.execute(
+                    text(
+                        "SELECT id FROM orders WHERE org_id = :org_id AND invoice_no = :inv LIMIT 1"
+                    ),
+                    {"org_id": org_str, "inv": inv_str},
+                )
+                if existing_order.first():
+                    continue
+
+                inv_date = group["invoice_date"].iloc[0].to_pydatetime()
+                total = float((group["quantity"] * group["unit_price"]).sum())
+                cust_uuid = None
+                if "customer_id" in group.columns:
+                    raw_cid = (
+                        group["customer_id"].dropna().iloc[0]
+                        if group["customer_id"].notna().any()
+                        else None
+                    )
+                    if raw_cid is not None:
+                        cust_uuid = customer_ids_by_code.get(str(raw_cid).strip()[:100])
+
+                order_id = str(uuid.uuid4())
+                await db.execute(
+                    text("""
+                        INSERT INTO orders (id, org_id, customer_id, invoice_no, invoice_date, total_amount)
+                        VALUES (:id, :org_id, :customer_id, :invoice_no, :invoice_date, :total)
+                    """),
+                    {
+                        "id": order_id,
+                        "org_id": org_str,
+                        "customer_id": cust_uuid,
+                        "invoice_no": inv_str,
                         "invoice_date": inv_date,
                         "total": total,
                     },
                 )
+                for _, item_row in group.iterrows():
+                    sku_val = (
+                        str(item_row["sku"]).strip()[:50]
+                        if "sku" in group.columns and pd.notna(item_row.get("sku"))
+                        else None
+                    )
+                    prod_uuid = product_ids_by_sku.get(sku_val) if sku_val else None
+                    qty_val = int(item_row["quantity"])
+                    price_val = float(item_row["unit_price"])
+                    await db.execute(
+                        text("""
+                            INSERT INTO order_items (id, order_id, product_id, quantity, unit_price, line_total)
+                            VALUES (:id, :order_id, :product_id, :quantity, :unit_price, :line_total)
+                        """),
+                        {
+                            "id": str(uuid.uuid4()),
+                            "order_id": order_id,
+                            "product_id": prod_uuid,
+                            "quantity": qty_val,
+                            "unit_price": price_val,
+                            "line_total": round(qty_val * price_val, 2),
+                        },
+                    )
                 orders_created += 1
 
-        # Aggregate to daily_sales
-        if "invoice_date" in df.columns and "sku" in df.columns:
+        # Aggregate into daily_sales (including region when country is mapped)
+        if "sku" in df.columns:
             df["sale_date"] = df["invoice_date"].dt.date
-            df["revenue"] = df["quantity"] * df["unit_price"] if "unit_price" in df.columns else 0
+            df["revenue"] = df["quantity"] * df["unit_price"]
+            df["region_val"] = (
+                df["country"].fillna("Unknown").astype(str).str.strip().str.slice(0, 100)
+                if "country" in df.columns
+                else None
+            )
 
+            group_cols = (
+                ["sale_date", "sku", "region_val"]
+                if "country" in df.columns
+                else ["sale_date", "sku"]
+            )
             daily = (
-                df.groupby(["sale_date", "sku"])
-                .agg(
-                    quantity_sold=("quantity", "sum"),
-                    revenue=("revenue", "sum"),
-                )
+                df.groupby(group_cols, dropna=False)
+                .agg(quantity_sold=("quantity", "sum"), revenue=("revenue", "sum"))
                 .reset_index()
             )
 
             for _, row in daily.iterrows():
-                # Get product_id
-                prod_result = await db.execute(
-                    text("SELECT id FROM products WHERE org_id = :org_id AND sku = :sku LIMIT 1"),
-                    {"org_id": org_str, "sku": str(row["sku"])},
-                )
-                prod_row = prod_result.first()
-                if not prod_row:
+                sku_key = str(row["sku"]).strip()[:50]
+                prod_uuid = product_ids_by_sku.get(sku_key)
+                if not prod_uuid:
                     continue
+                region_val = row["region_val"] if "country" in df.columns else None
 
-                await db.execute(
+                existing_ds = await db.execute(
                     text("""
-                        INSERT INTO daily_sales (id, org_id, product_id, sale_date, quantity_sold, revenue)
-                        VALUES (:id, :org_id, :product_id, :sale_date, :qty, :rev)
-                        ON CONFLICT DO NOTHING
+                        SELECT id FROM daily_sales
+                        WHERE org_id = :org_id AND product_id = :product_id
+                          AND sale_date = :sale_date
+                          AND COALESCE(region, '') = COALESCE(:region, '')
+                        LIMIT 1
                     """),
                     {
-                        "id": str(uuid.uuid4()),
                         "org_id": org_str,
-                        "product_id": str(prod_row[0]),
+                        "product_id": prod_uuid,
                         "sale_date": row["sale_date"],
-                        "qty": int(row["quantity_sold"]),
-                        "rev": float(row["revenue"]),
+                        "region": region_val,
                     },
                 )
+                ds_row = existing_ds.first()
+                if ds_row:
+                    await db.execute(
+                        text("""
+                            UPDATE daily_sales
+                            SET quantity_sold = quantity_sold + :qty,
+                                revenue = revenue + :rev
+                            WHERE id = :id
+                        """),
+                        {
+                            "id": str(ds_row[0]),
+                            "qty": int(row["quantity_sold"]),
+                            "rev": float(row["revenue"]),
+                        },
+                    )
+                else:
+                    await db.execute(
+                        text("""
+                            INSERT INTO daily_sales (id, org_id, product_id, sale_date, quantity_sold, revenue, region)
+                            VALUES (:id, :org_id, :product_id, :sale_date, :qty, :rev, :region)
+                        """),
+                        {
+                            "id": str(uuid.uuid4()),
+                            "org_id": org_str,
+                            "product_id": prod_uuid,
+                            "sale_date": row["sale_date"],
+                            "qty": int(row["quantity_sold"]),
+                            "rev": float(row["revenue"]),
+                            "region": region_val,
+                        },
+                    )
 
         await db.commit()
 
@@ -450,6 +591,20 @@ async def load_upload(
 # ── Private helpers ────────────────────────────────────────────────────────────
 
 
+def _parse_dates(series: pd.Series) -> pd.Series:
+    """Parse ISO timestamps cleanly without dayfirst warnings, falling back to dayfirst for UK/EU strings."""
+    if pd.api.types.is_datetime64_any_dtype(series):
+        return series
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        parsed = pd.to_datetime(series, errors="coerce", format="ISO8601")
+        missing = parsed.isna() & series.notna()
+        if missing.any():
+            fallback = pd.to_datetime(series[missing], errors="coerce", dayfirst=True)
+            parsed.loc[missing] = fallback
+        return parsed
+
+
 def _read_file(path: Path) -> pd.DataFrame:
     """Read validated CSV or XLSX file into a DataFrame safely."""
     suffix = path.suffix.lower()
@@ -461,7 +616,14 @@ def _read_file(path: Path) -> pd.DataFrame:
         raise ValidationError("Unsupported upload file extension.")
     except ValidationError:
         raise
-    except (UnicodeDecodeError, pd.errors.ParserError, pd.errors.EmptyDataError, zipfile.BadZipFile, ValueError, OSError) as exc:
+    except (
+        UnicodeDecodeError,
+        pd.errors.ParserError,
+        pd.errors.EmptyDataError,
+        zipfile.BadZipFile,
+        ValueError,
+        OSError,
+    ) as exc:
         log.warning("Failed parsing upload %s: %s", path.name, exc)
         raise ValidationError(
             "Unable to parse uploaded file. Ensure it is a valid CSV or XLSX spreadsheet."

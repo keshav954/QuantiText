@@ -428,11 +428,7 @@ async def generate_purchase_order(
         if row["decided_at"]
         else "PENDING DECISION"
     )
-    approver = (
-        str(row["approver_name"])
-        if row["approver_name"]
-        else "System Decision Queue"
-    )
+    approver = str(row["approver_name"]) if row["approver_name"] else "System Decision Queue"
     target_delivery = (
         (row["created_at"] + timedelta(days=lead_time)).strftime("%Y-%m-%d")
         if row["created_at"]
@@ -562,20 +558,27 @@ async def _aggregate_data(db: AsyncSession, org_id: uuid.UUID) -> dict:
     except Exception:
         log.debug("Top products aggregation skipped", exc_info=True)
 
-    # Inventory flags
+    # Inventory flags (v_inventory_status exposes `status_label`, map into report keys)
     try:
         inv_result = await db.execute(
             text("""
-                SELECT stock_status, COUNT(*) AS cnt
+                SELECT status_label, COUNT(*) AS cnt
                 FROM v_inventory_status
                 WHERE org_id = :org_id
-                GROUP BY stock_status
+                GROUP BY status_label
             """),
             {"org_id": str(org_id)},
         )
-        inv_flags = {}
+        label_map = {
+            "out_of_stock": "critical",
+            "low_stock": "low",
+            "overstock": "overstock",
+            "healthy": "healthy",
+        }
+        inv_flags: dict[str, int] = {"critical": 0, "low": 0, "overstock": 0, "healthy": 0}
         for r in inv_result.mappings().all():
-            inv_flags[r["stock_status"]] = int(r["cnt"])
+            mapped = label_map.get(r["status_label"], r["status_label"])
+            inv_flags[mapped] = inv_flags.get(mapped, 0) + int(r["cnt"])
         aggregated["inventory_flags"] = inv_flags
     except Exception:
         log.debug("Inventory aggregation skipped", exc_info=True)

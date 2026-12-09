@@ -32,11 +32,15 @@ import {
   useGenerateReport,
   useRecommendations,
   useDecideRecommendation,
+  useEvaluateOutcomes,
   downloadPurchaseOrder,
+  downloadPurchaseOrderPdf,
+  downloadReportPdf,
   type ReportOut,
   type RecommendationOut,
 } from '@/api/reports'
 import { fetchTextWithAuth } from '@/api/client'
+import { useUserMe } from '@/api/auth'
 
 export function ReportsPage() {
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null)
@@ -192,9 +196,11 @@ function ReportCard({
   onToggle: () => void
 }) {
   const { data: detail, isLoading } = useReport(isExpanded ? report.id : null)
+  const [exportError, setExportError] = useState<string | null>(null)
 
-  const handleExport = async (e: React.MouseEvent) => {
+  const handleExportTxt = async (e: React.MouseEvent) => {
     e.stopPropagation()
+    setExportError(null)
     try {
       const text = await fetchTextWithAuth(`/reports/${report.id}/export`)
       const blob = new Blob([text], { type: 'text/plain' })
@@ -207,29 +213,43 @@ function ReportCard({
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
     } catch (err) {
-      console.error('Report export failed:', err)
+      setExportError(err instanceof Error ? err.message : 'Report export failed')
+    }
+  }
+
+  const handleExportPdf = async (e: React.MouseEvent) => {
+    e.stopPropagation()
+    setExportError(null)
+    try {
+      await downloadReportPdf(report.id)
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'PDF export failed')
     }
   }
 
   return (
     <div className="rounded-xl border border-border/50 bg-card overflow-hidden transition-all hover:border-border">
-      {/* Header */}
-      <button
-        onClick={onToggle}
-        className="w-full flex items-center gap-3 px-5 py-4 text-left"
-      >
-        {isExpanded ? (
-          <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
-        ) : (
-          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
-        )}
-        <div className="flex-1 min-w-0">
-          <h3 className="text-sm font-semibold text-foreground truncate">{report.title}</h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {report.report_type === 'weekly' ? '📅 Weekly' : '📊 On-demand'} ·{' '}
-            {format(new Date(report.created_at), 'MMM dd, yyyy HH:mm')}
-          </p>
-        </div>
+      {/* Header (separate toggle and action buttons — avoids invalid nested <button> DOM) */}
+      <div className="flex items-center gap-3 px-5 py-4">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="flex flex-1 min-w-0 items-center gap-3 text-left focus-ring rounded-md"
+          aria-expanded={isExpanded}
+        >
+          {isExpanded ? (
+            <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+          ) : (
+            <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+          )}
+          <div className="flex-1 min-w-0">
+            <h3 className="text-sm font-semibold text-foreground truncate">{report.title}</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {report.report_type === 'weekly' ? '📅 Weekly' : '📊 On-demand'} ·{' '}
+              {format(new Date(report.created_at), 'MMM dd, yyyy HH:mm')}
+            </p>
+          </div>
+        </button>
         <div className="flex items-center gap-2 shrink-0">
           {report.has_data && (
             <span className="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full">
@@ -237,14 +257,30 @@ function ReportCard({
             </span>
           )}
           <button
-            onClick={handleExport}
-            className="p-1.5 rounded-md hover:bg-secondary transition-colors"
-            title="Export as text"
+            type="button"
+            onClick={handleExportTxt}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+            title="Export as plain text"
           >
-            <Download className="h-4 w-4 text-muted-foreground" />
+            <Download className="h-3.5 w-3.5" />
+            TXT
+          </button>
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
+            title="Export as formatted PDF"
+          >
+            <Download className="h-3.5 w-3.5" />
+            PDF
           </button>
         </div>
-      </button>
+      </div>
+      {exportError && (
+        <div className="px-5 pb-3">
+          <p className="text-xs text-critical">{exportError}</p>
+        </div>
+      )}
 
       {/* Expanded detail */}
       {isExpanded && (
@@ -341,7 +377,10 @@ function MetricCard({
 
 function ApprovalsTab() {
   const { data, isLoading, isError } = useRecommendations()
+  const { data: user } = useUserMe()
   const decideMutation = useDecideRecommendation()
+  const evaluateMutation = useEvaluateOutcomes()
+  const canEvaluate = user?.role === 'analyst' || user?.role === 'manager' || user?.role === 'admin'
 
   if (isLoading) {
     return (
@@ -372,12 +411,43 @@ function ApprovalsTab() {
 
   return (
     <div className="space-y-4">
-      {data.pending_count > 0 && (
-        <div className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3">
-          <p className="text-sm text-warning">
-            <Clock className="inline h-4 w-4 mr-1.5 -mt-0.5" />
-            {data.pending_count} recommendation{data.pending_count > 1 ? 's' : ''} pending approval
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {data.pending_count > 0 ? (
+          <div className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-2.5 flex-1">
+            <p className="text-sm text-warning">
+              <Clock className="inline h-4 w-4 mr-1.5 -mt-0.5" />
+              {data.pending_count} recommendation{data.pending_count > 1 ? 's' : ''} pending approval
+            </p>
+          </div>
+        ) : (
+          <div />
+        )}
+        {canEvaluate && (
+          <button
+            id="btn-evaluate-outcomes"
+            type="button"
+            onClick={() => evaluateMutation.mutate(false)}
+            disabled={evaluateMutation.isPending}
+            className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50 transition-colors"
+          >
+            {evaluateMutation.isPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Activity className="h-3.5 w-3.5 text-primary" />
+            )}
+            Evaluate Outcomes
+          </button>
+        )}
+      </div>
+
+      {evaluateMutation.isSuccess && (
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-400">
+          Evaluated {evaluateMutation.data.evaluated_count} approved recommendation outcome(s).
+        </div>
+      )}
+      {evaluateMutation.isError && (
+        <div className="rounded-lg border border-critical/30 bg-critical/10 px-4 py-2.5 text-xs text-critical">
+          Outcome evaluation failed: {(evaluateMutation.error as Error)?.message}
         </div>
       )}
 
@@ -539,9 +609,10 @@ function RecommendationCard({
           </div>
         )}
         {rec.status === 'approved' && (
-          <div className="shrink-0">
+          <div className="flex flex-col sm:flex-row gap-1.5 shrink-0">
             <button
               id={`btn-download-po-${rec.id}`}
+              type="button"
               onClick={async () => {
                 try {
                   await downloadPurchaseOrder(rec.id)
@@ -549,11 +620,27 @@ function RecommendationCard({
                   console.error('PO download error:', err)
                 }
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
-              title="Download Authorized Purchase Order"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary transition-colors"
+              title="Download Purchase Order (TXT)"
             >
               <Download className="h-3.5 w-3.5" />
-              Download PO
+              PO (TXT)
+            </button>
+            <button
+              id={`btn-download-po-pdf-${rec.id}`}
+              type="button"
+              onClick={async () => {
+                try {
+                  await downloadPurchaseOrderPdf(rec.id)
+                } catch (err) {
+                  console.error('PO PDF download error:', err)
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
+              title="Download Authorized Purchase Order (PDF)"
+            >
+              <Download className="h-3.5 w-3.5" />
+              PO (PDF)
             </button>
           </div>
         )}

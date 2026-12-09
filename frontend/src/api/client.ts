@@ -79,6 +79,21 @@ export async function fetchTextWithAuth(path: string): Promise<string> {
   return res.text()
 }
 
+export async function fetchBlobWithAuth(path: string): Promise<Blob> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: getAuthHeaders(),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    const message =
+      (typeof body.error === 'string' && body.error) ||
+      (typeof body.detail === 'string' && body.detail) ||
+      res.statusText
+    throw new ApiError(res.status, message, body)
+  }
+  return res.blob()
+}
+
 export const api = {
   get: <T>(path: string) => request<T>(path, { method: 'GET' }),
   post: <T>(path: string, body?: unknown) =>

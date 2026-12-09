@@ -44,6 +44,7 @@ export function AdminPage() {
   const [preview, setPreview] = useState<UploadPreviewResponse | null>(null)
   const [mappings, setMappings] = useState<ColumnMapping[]>([])
   const [validation, setValidation] = useState<UploadValidationResult | null>(null)
+  const [replaceExisting, setReplaceExisting] = useState(false)
   const [result, setResult] = useState<UploadResult | null>(null)
 
   const reset = () => {
@@ -52,11 +53,23 @@ export function AdminPage() {
     setPreview(null)
     setMappings([])
     setValidation(null)
+    setReplaceExisting(false)
     setResult(null)
     setError(null)
   }
 
   const handleFileUpload = useCallback(async (file: File) => {
+    const maxBytes = 15 * 1024 * 1024
+    const lowerName = file.name.toLowerCase()
+    if (!lowerName.endsWith('.csv') && !lowerName.endsWith('.xlsx')) {
+      setError('Only .csv and .xlsx files are supported.')
+      return
+    }
+    if (file.size > maxBytes) {
+      setError('File exceeds the 15MB maximum upload size limit.')
+      return
+    }
+
     setLoading(true)
     setError(null)
     try {
@@ -76,10 +89,11 @@ export function AdminPage() {
   }, [])
 
   const handleValidate = useCallback(async () => {
+    const activeMappings = mappings.filter((m) => m.target_column.trim() !== '')
     setLoading(true)
     setError(null)
     try {
-      const res = await validateUpload(filename, mappings)
+      const res = await validateUpload(filename, activeMappings)
       setValidation(res)
       setStep('validate')
     } catch (e) {
@@ -90,10 +104,11 @@ export function AdminPage() {
   }, [filename, mappings])
 
   const handleConfirm = useCallback(async () => {
+    const activeMappings = mappings.filter((m) => m.target_column.trim() !== '')
     setLoading(true)
     setError(null)
     try {
-      const res = await confirmUpload(filename, mappings, false)
+      const res = await confirmUpload(filename, activeMappings, replaceExisting)
       setResult(res)
       setStep('result')
     } catch (e) {
@@ -101,7 +116,7 @@ export function AdminPage() {
     } finally {
       setLoading(false)
     }
-  }, [filename, mappings])
+  }, [filename, mappings, replaceExisting])
 
   return (
     <div className="space-y-6 max-w-[1200px] mx-auto">
@@ -151,6 +166,8 @@ export function AdminPage() {
       {step === 'validate' && validation && (
         <ValidateStep
           validation={validation}
+          replaceExisting={replaceExisting}
+          onReplaceExistingChange={setReplaceExisting}
           onConfirm={handleConfirm}
           onBack={() => setStep('preview')}
           loading={loading}
@@ -181,6 +198,7 @@ function UploadStep({
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (file) onUpload(file)
   }
 
@@ -207,14 +225,14 @@ function UploadStep({
         Drag and drop a CSV or Excel file, or click to browse
       </p>
       <p className="mt-1 text-xs text-muted-foreground/60">
-        Supports .csv, .xlsx formats. Max file size: 50MB
+        Supports .csv, .xlsx formats. Max file size: 15MB
       </p>
       <label className="mt-6 inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 cursor-pointer transition-colors">
         <Upload className="h-4 w-4" />
         Browse Files
         <input
           type="file"
-          accept=".csv,.xlsx,.xls"
+          accept=".csv,.xlsx"
           onChange={handleFileSelect}
           className="hidden"
           id="file-upload-input"
@@ -244,10 +262,13 @@ function PreviewStep({
     'quantity', 'unit_price', 'customer_id', 'country',
   ]
 
-  const updateMapping = (index: number, target: string) => {
-    const updated = [...mappings]
-    updated[index] = { ...updated[index], target_column: target }
-    onMappingsChange(updated)
+  const handleMappingChange = (sourceCol: string, target: string) => {
+    const withoutCol = mappings.filter((m) => m.source_column !== sourceCol)
+    if (!target) {
+      onMappingsChange(withoutCol)
+    } else {
+      onMappingsChange([...withoutCol, { source_column: sourceCol, target_column: target, transform: null }])
+    }
   }
 
   return (
@@ -271,17 +292,7 @@ function PreviewStep({
                 <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
                 <select
                   value={mapping?.target_column ?? ''}
-                  onChange={(e) => {
-                    if (mapping) {
-                      const idx = mappings.indexOf(mapping)
-                      updateMapping(idx, e.target.value)
-                    } else {
-                      onMappingsChange([
-                        ...mappings,
-                        { source_column: col, target_column: e.target.value, transform: null },
-                      ])
-                    }
-                  }}
+                  onChange={(e) => handleMappingChange(col, e.target.value)}
                   className="flex-1 rounded-md bg-background border border-border px-3 py-1.5 text-sm text-foreground"
                 >
                   {targetOptions.map((opt) => (
@@ -331,7 +342,7 @@ function PreviewStep({
       <button
         id="btn-validate-upload"
         onClick={onValidate}
-        disabled={loading || mappings.length === 0}
+        disabled={loading || mappings.filter((m) => m.target_column.trim() !== '').length === 0}
         className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
       >
         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
@@ -345,11 +356,15 @@ function PreviewStep({
 
 function ValidateStep({
   validation,
+  replaceExisting,
+  onReplaceExistingChange,
   onConfirm,
   onBack,
   loading,
 }: {
   validation: UploadValidationResult
+  replaceExisting: boolean
+  onReplaceExistingChange: (v: boolean) => void
   onConfirm: () => void
   onBack: () => void
   loading: boolean
@@ -407,6 +422,19 @@ function ValidateStep({
             </p>
           ))}
         </div>
+      )}
+
+      {validation.is_valid && (
+        <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+          <input
+            id="checkbox-replace-existing"
+            type="checkbox"
+            checked={replaceExisting}
+            onChange={(e) => onReplaceExistingChange(e.target.checked)}
+            className="rounded border-border accent-primary"
+          />
+          Replace existing uploaded orders &amp; daily sales for this organization before loading
+        </label>
       )}
 
       <div className="flex gap-3">

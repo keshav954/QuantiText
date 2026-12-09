@@ -92,6 +92,9 @@ def test_lgbm_forecaster_fit_and_predict():
     assert len(preds["upper"]) == 7
     assert (preds["lower"] <= preds["point"]).all()
     assert (preds["point"] <= preds["upper"]).all()
+    # Uncalibrated fallback uses ±20% of point forecast when residuals < 10
+    np.testing.assert_allclose(preds["lower"], np.clip(preds["point"] * 0.80, 0, None))
+    np.testing.assert_allclose(preds["upper"], preds["point"] * 1.20)
 
 
 def test_walk_forward_no_data_leakage():

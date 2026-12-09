@@ -4,7 +4,7 @@
  */
 
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AreaChart,
   Area,
@@ -23,8 +23,10 @@ import {
   AlertCircle,
   Brain,
   Calendar,
+  RefreshCw,
 } from 'lucide-react'
-import { fetchForecastList, fetchForecast, type ForecastSummary } from '@/api/forecast'
+import { fetchForecastList, fetchForecast, retrainForecast, type ForecastSummary } from '@/api/forecast'
+import { useUserMe } from '@/api/auth'
 
 const HORIZON_OPTIONS = [7, 14, 30, 60, 90]
 
@@ -33,8 +35,11 @@ const SHAP_COLORS = [
 ]
 
 export function ForecastsPage() {
+  const queryClient = useQueryClient()
+  const { data: user } = useUserMe()
   const [selectedProduct, setSelectedProduct] = useState<ForecastSummary | null>(null)
   const [horizon, setHorizon] = useState(30)
+  const canRetrain = user?.role === 'manager' || user?.role === 'admin'
 
   // List of products with forecasts
   const listQuery = useQuery({
@@ -47,6 +52,14 @@ export function ForecastsPage() {
     queryKey: ['forecast', selectedProduct?.product_id, horizon],
     queryFn: () => fetchForecast(selectedProduct!.product_id, horizon),
     enabled: !!selectedProduct,
+  })
+
+  const retrainMutation = useMutation({
+    mutationFn: () => retrainForecast(selectedProduct!.product_id, horizon),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['forecast', selectedProduct?.product_id, horizon], updated)
+      queryClient.invalidateQueries({ queryKey: ['forecast-list'] })
+    },
   })
 
   const forecasts = forecastQuery.data
@@ -221,8 +234,27 @@ export function ForecastsPage() {
                         cached
                       </span>
                     )}
+                    {canRetrain && (
+                      <button
+                        id="btn-retrain-forecast"
+                        type="button"
+                        onClick={() => retrainMutation.mutate()}
+                        disabled={retrainMutation.isPending}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/20 disabled:opacity-50 transition-colors"
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${retrainMutation.isPending ? 'animate-spin' : ''}`}
+                        />
+                        {retrainMutation.isPending ? 'Retraining…' : 'Retrain Model'}
+                      </button>
+                    )}
                   </div>
                 </div>
+                {retrainMutation.isError && (
+                  <p className="mt-2 text-xs text-critical" role="alert">
+                    {(retrainMutation.error as Error)?.message ?? 'Retrain failed'}
+                  </p>
+                )}
               </div>
 
               {/* Forecast chart */}
@@ -230,7 +262,7 @@ export function ForecastsPage() {
                 <h3 className="text-sm font-semibold text-foreground mb-4">
                   {horizon}-Day Demand Forecast
                   <span className="text-muted-foreground font-normal ml-2 text-xs">
-                    with 90% prediction interval
+                    with 80% conformal interval (10th–90th pct)
                   </span>
                 </h3>
 
@@ -291,8 +323,8 @@ export function ForecastsPage() {
                           v === 'predicted'
                             ? 'Predicted'
                             : v === 'lower'
-                            ? 'Lower (90%)'
-                            : 'Upper (90%)'
+                            ? 'Lower (10th pct)'
+                            : 'Upper (90th pct)'
                         }
                       />
                       {/* Confidence interval band */}

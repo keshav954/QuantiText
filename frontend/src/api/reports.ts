@@ -3,7 +3,7 @@
  */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api, fetchTextWithAuth } from '@/api/client'
+import { api, fetchTextWithAuth, fetchBlobWithAuth } from '@/api/client'
 
 // ── Types ────────────────────────────────────────────────
 
@@ -92,15 +92,40 @@ export function useDecideRecommendation() {
   })
 }
 
-export async function downloadPurchaseOrder(recommendationId: string): Promise<void> {
-  const text = await fetchTextWithAuth(`/reports/recommendations/${recommendationId}/po`)
-  const blob = new Blob([text], { type: 'text/plain' })
+export function useEvaluateOutcomes() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (force: boolean = false) =>
+      api.post<{ status: string; evaluated_count: number }>(
+        `/reports/recommendations/evaluate-outcomes?force=${force}`,
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['recommendations'] }),
+  })
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `PO_${recommendationId.slice(0, 8)}.txt`
+  a.download = filename
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
+}
+
+export async function downloadReportPdf(reportId: string): Promise<void> {
+  const blob = await fetchBlobWithAuth(`/reports/${reportId}/export.pdf`)
+  triggerBlobDownload(blob, `report_${reportId.slice(0, 8)}.pdf`)
+}
+
+export async function downloadPurchaseOrder(recommendationId: string): Promise<void> {
+  const text = await fetchTextWithAuth(`/reports/recommendations/${recommendationId}/po`)
+  const blob = new Blob([text], { type: 'text/plain' })
+  triggerBlobDownload(blob, `PO_${recommendationId.slice(0, 8)}.txt`)
+}
+
+export async function downloadPurchaseOrderPdf(recommendationId: string): Promise<void> {
+  const blob = await fetchBlobWithAuth(`/reports/recommendations/${recommendationId}/po.pdf`)
+  triggerBlobDownload(blob, `PO_${recommendationId.slice(0, 8)}.pdf`)
 }

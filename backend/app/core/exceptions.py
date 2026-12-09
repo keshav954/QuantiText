@@ -71,7 +71,9 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-        log.exception("Unhandled server exception on %s %s: %s", request.method, request.url.path, exc)
+        log.exception(
+            "Unhandled server exception on %s %s: %s", request.method, request.url.path, exc
+        )
         return JSONResponse(
             status_code=500,
             content={

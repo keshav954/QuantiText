@@ -127,6 +127,7 @@ async def confirm_upload(
     body: UploadConfirmRequest,
     request: Request,
     db: AsyncSession = Depends(get_db),
+    redis=Depends(get_redis),
     current_user: User = Depends(get_current_user),
 ) -> UploadResult:
     """Load validated data into the standard schema."""
@@ -137,6 +138,16 @@ async def confirm_upload(
         mappings=[m.model_dump() for m in body.mappings],
         replace_existing=body.replace_existing,
     )
+
+    if result.get("success"):
+        try:
+            keys = [
+                k async for k in redis.scan_iter(match=f"kpi:{current_user.org_id}:*", count=100)
+            ]
+            if keys:
+                await redis.delete(*keys)
+        except Exception:
+            pass
 
     await log_audit(
         db,

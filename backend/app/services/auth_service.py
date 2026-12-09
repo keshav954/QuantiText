@@ -139,9 +139,7 @@ async def delete_user_account(
         )
         remaining_admins = res.scalar()
         if isinstance(remaining_admins, int) and remaining_admins == 0:
-            raise ConflictError(
-                "Cannot delete the sole active administrator in your organization."
-            )
+            raise ConflictError("Cannot delete the sole active administrator in your organization.")
 
     uid_str = str(user.id)
     await db.execute(

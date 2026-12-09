@@ -161,7 +161,7 @@ export function KPIDetailModal({ isOpen, onClose, metricType }: KPIDetailModalPr
             },
             {
               label: 'Lowest Day',
-              value: lowest.revenue === Infinity ? '$0' : formatCurrency(lowest.revenue),
+              value: formatCurrency(lowest.revenue === Infinity ? 0 : lowest.revenue),
               note: lowest.date === '—' ? undefined : lowest.date,
             },
             {

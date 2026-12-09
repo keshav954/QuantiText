@@ -44,6 +44,7 @@ async def health_check(
         status["services"]["redis"] = "up"
     except Exception:
         status["services"]["redis"] = "down"
+        status["status"] = "degraded"
     return status
 
 

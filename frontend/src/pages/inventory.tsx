@@ -81,18 +81,20 @@ export function InventoryPage() {
   const [demandPct, setDemandPct] = useState(20)
   const [delayDays, setDelayDays] = useState(7)
   const [whatIfData, setWhatIfData] = useState<WhatIfResponse | null>(null)
+  const [whatIfError, setWhatIfError] = useState<string | null>(null)
   const [isSimulating, setIsSimulating] = useState(false)
 
   const handleRunSimulation = async () => {
     setIsSimulating(true)
+    setWhatIfError(null)
     try {
       const res = await simulateWhatIf({
         demand_change_pct: demandPct,
         lead_time_delay_days: delayDays,
       })
       setWhatIfData(res)
-    } catch {
-      // Fallback silently if offline or request fails
+    } catch (err) {
+      setWhatIfError(err instanceof Error ? err.message : 'Unable to run simulation.')
     } finally {
       setIsSimulating(false)
     }
@@ -328,6 +330,13 @@ export function InventoryPage() {
               </div>
             </div>
           </div>
+
+          {/* Simulation Error Banner */}
+          {whatIfError && (
+            <div className="rounded-lg border border-critical/30 bg-critical/10 px-4 py-2.5 text-xs text-critical" role="alert">
+              {whatIfError}
+            </div>
+          )}
 
           {/* Simulation Outcome Cards */}
           {whatIfData && (

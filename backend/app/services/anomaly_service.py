@@ -54,6 +54,7 @@ async def run_detection(
         return {
             "new_anomalies": 0,
             "new_alerts": 0,
+            "recommendations_created": 0,
             "period_checked": f"{start_date} to {end_date}",
         }
 
@@ -73,10 +74,13 @@ async def run_detection(
     # Persist anomalies and create alerts
     new_anomaly_count = 0
     new_alert_count = 0
+    pending_ws_alerts: list[dict] = []
     for a in anomalies:
         aid = await _persist_anomaly(db, org_id, a)
         if aid and a["severity_score"] >= _ALERT_SEVERITY_THRESHOLD:
-            await _create_alert(db, org_id, aid, a)
+            alert_payload = await _create_alert(db, org_id, aid, a)
+            if alert_payload:
+                pending_ws_alerts.append(alert_payload)
             new_alert_count += 1
         if aid:
             new_anomaly_count += 1
@@ -92,6 +96,16 @@ async def run_detection(
         log.warning("Closed loop recommendation processing skipped", exc_info=True)
 
     await db.commit()
+
+    # Broadcast alerts after commit so subscribers can immediately query persisted rows
+    if pending_ws_alerts:
+        try:
+            from app.api.anomaly import ws_manager
+
+            for payload in pending_ws_alerts:
+                await ws_manager.broadcast_to_org(str(org_id), payload)
+        except Exception:
+            log.debug("WebSocket broadcast skipped", exc_info=True)
 
     return {
         "new_anomalies": new_anomaly_count,
@@ -428,7 +442,7 @@ async def _create_alert(
     org_id: uuid.UUID,
     anomaly_id: uuid.UUID,
     a: dict,
-) -> None:
+) -> dict | None:
     severity = "critical" if a["severity_score"] >= 0.75 else "warning"
     type_labels = {
         "revenue_spike": "Revenue spike detected",
@@ -456,23 +470,15 @@ async def _create_alert(
                 "severity": severity,
             },
         )
-        # Broadcast alert to active WebSocket clients for this org
-        try:
-            from app.api.anomaly import ws_manager
-
-            await ws_manager.broadcast_to_org(
-                str(org_id),
-                {
-                    "type": "new_alert",
-                    "id": str(alert_id),
-                    "anomaly_id": str(anomaly_id),
-                    "title": title,
-                    "description": desc,
-                    "severity": severity,
-                    "created_at": datetime.now(UTC).isoformat(),
-                },
-            )
-        except Exception:
-            pass
+        return {
+            "type": "new_alert",
+            "id": str(alert_id),
+            "anomaly_id": str(anomaly_id),
+            "title": title,
+            "description": desc,
+            "severity": severity,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
     except Exception:
         log.warning("Failed to create alert", exc_info=True)
+        return None

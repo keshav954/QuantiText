@@ -1,0 +1,13 @@
+InvoiceNo,InvoiceDate,StockCode,Description,Quantity,UnitPrice,CustomerID,Country
+INV-TEST-9001,2026-11-22 10:15:00,QT-SKU-101,Smart POS Barcode Scanner,8,49.5,CUST-901,India
+INV-TEST-9001,2026-11-22 10:15:00,QT-SKU-102,Thermal Receipt Printer Roll (Pack 10),15,14.0,CUST-901,India
+INV-TEST-9002,2026-11-23 11:40:00,QT-SKU-103,RFID Warehouse Tag Kit,25,22.0,CUST-902,United Kingdom
+INV-TEST-9003,2026-11-24 14:20:00,QT-SKU-104,Handheld Inventory Terminal,4,185.0,CUST-903,Germany
+INV-TEST-9004,2026-11-25 09:05:00,QT-SKU-101,Smart POS Barcode Scanner,12,49.5,CUST-904,India
+INV-TEST-9005,2026-11-26 16:45:00,QT-SKU-105,Heavy-Duty Pallet Scale Sensor,6,120.0,CUST-905,Singapore
+INV-TEST-9006,2026-11-27 12:10:00,QT-SKU-102,Thermal Receipt Printer Roll (Pack 10),30,14.0,CUST-901,India
+INV-TEST-9007,2026-11-28 15:30:00,QT-SKU-103,RFID Warehouse Tag Kit,18,22.0,CUST-906,United Kingdom
+INV-TEST-9008,2026-11-29 10:55:00,QT-SKU-104,Handheld Inventory Terminal,7,185.0,CUST-907,India
+INV-TEST-9009,2026-11-30 13:25:00,QT-SKU-105,Heavy-Duty Pallet Scale Sensor,9,120.0,CUST-902,United Kingdom
+INV-TEST-9010,2026-12-01 09:50:00,QT-SKU-101,Smart POS Barcode Scanner,14,49.5,CUST-908,India
+INV-TEST-9010,2026-12-01 09:50:00,QT-SKU-102,Thermal Receipt Printer Roll (Pack 10),20,14.0,CUST-908,India
