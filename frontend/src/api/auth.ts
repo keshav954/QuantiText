@@ -13,6 +13,8 @@ export interface TokenResponse {
 export interface UserMe {
   id: string
   org_id: string
+  org_name?: string | null
+  org_slug?: string | null
   email: string
   full_name: string
   role: string
@@ -20,8 +22,30 @@ export interface UserMe {
   created_at: string
 }
 
+export interface CompanyOption {
+  id: string
+  name: string
+  slug: string
+  source: string
+  admin_email?: string | null
+}
+
 export async function login(email: string, password: string): Promise<TokenResponse> {
   const data = await api.post<TokenResponse>('/auth/login', { email, password })
+  localStorage.setItem('quantitext-token', data.access_token)
+  return data
+}
+
+export async function getDemoCompanies(): Promise<CompanyOption[]> {
+  return api.get<CompanyOption[]>('/auth/demo-companies')
+}
+
+export async function getCompanies(): Promise<CompanyOption[]> {
+  return api.get<CompanyOption[]>('/auth/companies')
+}
+
+export async function switchCompany(orgId: string): Promise<TokenResponse> {
+  const data = await api.post<TokenResponse>('/auth/switch-company', { org_id: orgId })
   localStorage.setItem('quantitext-token', data.access_token)
   return data
 }

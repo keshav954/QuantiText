@@ -9,10 +9,11 @@ POST /admin/upload/confirm        — load validated data into schema
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db, require_role
+from app.api.deps import get_current_user, get_db, get_redis, require_role
 from app.core.audit import log_audit
 from app.models.user import User
 from app.schemas.upload import (
@@ -65,7 +66,10 @@ async def preview_upload(
     body: UploadPreviewRequest,
 ) -> UploadPreviewResponse:
     """Preview auto-detected column mappings and sample data."""
-    result = await upload_service.preview_upload(body.filename)
+    try:
+        result = await upload_service.preview_upload(body.filename)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return UploadPreviewResponse(**result)
 
 
@@ -78,10 +82,13 @@ async def validate_upload(
     body: UploadConfirmRequest,
 ) -> UploadValidationResult:
     """Validate uploaded data against the target schema."""
-    result = await upload_service.validate_upload(
-        body.filename,
-        [m.model_dump() for m in body.mappings],
-    )
+    try:
+        result = await upload_service.validate_upload(
+            body.filename,
+            [m.model_dump() for m in body.mappings],
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return UploadValidationResult(**result)
 
 
@@ -93,16 +100,28 @@ async def validate_upload(
 async def confirm_upload(
     body: UploadConfirmRequest,
     db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
     current_user: User = Depends(get_current_user),
 ) -> UploadResult:
     """Load validated data into the standard schema."""
-    result = await upload_service.load_upload(
-        db,
-        org_id=current_user.org_id,
-        filename=body.filename,
-        mappings=[m.model_dump() for m in body.mappings],
-        replace_existing=body.replace_existing,
-    )
+    try:
+        result = await upload_service.load_upload(
+            db,
+            org_id=current_user.org_id,
+            filename=body.filename,
+            mappings=[m.model_dump() for m in body.mappings],
+            replace_existing=body.replace_existing,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    if result.get("success"):
+        try:
+            keys = [k async for k in redis.scan_iter(match=f"kpi:{current_user.org_id}:*")]
+            if keys:
+                await redis.delete(*keys)
+        except Exception:
+            pass
 
     await log_audit(
         db,

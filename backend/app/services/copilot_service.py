@@ -19,6 +19,7 @@ SECURITY NOTES:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -32,6 +33,7 @@ from sqlglot import exp
 
 from app.services.llm.base import TaskType
 from app.services.llm.factory import get_provider
+from app.services.llm.fallback_provider import OfflineFallbackProvider
 
 log = logging.getLogger(__name__)
 
@@ -52,9 +54,10 @@ products(id, org_id, category_id, sku, name, unit_price, is_active)
 categories(id, org_id, name, slug)
 forecasts(org_id, product_id, forecast_date, horizon_days, predicted_qty, lower_bound, upper_bound, model_name, mape)
 anomalies(org_id, product_id, detected_date, anomaly_type, detector, severity_score, estimated_impact, is_dismissed)
+recommendations(org_id, product_id, action_type, reason, status, created_at)
 
-All monetary values are in GBP (£). Dates are in ISO format (YYYY-MM-DD).
-Always filter by org_id = '<current_org_id>' in every query.
+All monetary values are in USD ($). Dates are in ISO format (YYYY-MM-DD).
+Always filter by org_id = '<org_id>' in every query.
 """
 
 _GLOSSARY = """
@@ -105,6 +108,7 @@ ALLOWED_TABLES: set[str] = {
     "categories",
     "forecasts",
     "anomalies",
+    "recommendations",
 }
 
 ALLOWED_FUNCTIONS: set[str] = {
@@ -313,9 +317,8 @@ def validate_and_secure_sql(sql: str, org_id: str) -> str:
             )
             raise ValueError(f"Function call '{fname}()' is not permitted for security reasons.")
 
-    # 6. Tenant isolation: replace any literal <org_id> placeholders and scope tables
-    sql_str = expression.sql("postgres")
-    sql_str = sql_str.replace("'<org_id>'", f"'{org_id}'").replace("<org_id>", f"'{org_id}'")
+    # 6. Tenant isolation: replace any placeholder org tokens and scope tables
+    sql_str = _inject_org_id(expression.sql("postgres"), org_id)
     reparsed = sqlglot.parse_one(sql_str, read="postgres")
 
     scoped = scope_to_org(reparsed, org_id)
@@ -323,8 +326,69 @@ def validate_and_secure_sql(sql: str, org_id: str) -> str:
 
 
 def _inject_org_id(sql: str, org_id: str) -> str:
-    """Replace placeholder <org_id> or '<org_id>' with the real value."""
-    return sql.replace("'<org_id>'", f"'{org_id}'").replace("<org_id>", f"'{org_id}'")
+    """Replace placeholder <org_id> or <current_org_id> tokens with the real org UUID."""
+    for token in ("'<org_id>'", "<org_id>", "'<current_org_id>'", "<current_org_id>"):
+        sql = sql.replace(token, f"'{org_id}'")
+    return sql
+
+
+_LLM_CALL_TIMEOUT_SECONDS = 18.0
+_offline_fallback = OfflineFallbackProvider()
+
+
+async def _call_generate_sql_with_timeout(
+    provider,
+    question: str,
+    *,
+    schema_context: str,
+    examples: list[dict],
+):
+    """Run provider.generate_sql with timeout protection and offline fallback."""
+    try:
+        return await asyncio.wait_for(
+            provider.generate_sql(
+                question,
+                schema_context=schema_context,
+                examples=examples,
+            ),
+            timeout=_LLM_CALL_TIMEOUT_SECONDS,
+        )
+    except Exception as exc:
+        log.warning("Primary SQL generation failed/timed out (%s); using offline fallback", exc)
+        return await _offline_fallback.generate_sql(
+            question,
+            schema_context=schema_context,
+            examples=examples,
+        )
+
+
+async def _call_generate_with_timeout(
+    provider,
+    prompt: str,
+    *,
+    system_prompt: str,
+    task_type: TaskType,
+    temperature: float,
+):
+    """Run provider.generate with timeout protection and offline fallback."""
+    try:
+        return await asyncio.wait_for(
+            provider.generate(
+                prompt,
+                system_prompt=system_prompt,
+                task_type=task_type,
+                temperature=temperature,
+            ),
+            timeout=_LLM_CALL_TIMEOUT_SECONDS,
+        )
+    except Exception as exc:
+        log.warning("Primary text generation failed/timed out (%s); using offline fallback", exc)
+        return await _offline_fallback.generate(
+            prompt,
+            system_prompt=system_prompt,
+            task_type=task_type,
+            temperature=temperature,
+        )
 
 
 # ── Public API ─────────────────────────────────────────────────────────────────
@@ -411,7 +475,8 @@ async def chat(
 
     while current_attempt <= max_retries:
         if current_attempt == 0:
-            raw_sql_response = await provider.generate_sql(
+            raw_sql_response = await _call_generate_sql_with_timeout(
+                provider,
                 question,
                 schema_context=schema_ctx + "\n" + _GLOSSARY,
                 examples=examples,
@@ -428,7 +493,8 @@ async def chat(
                 f"Database error encountered:\n{last_error}\n\n"
                 f"Please fix the SQL query to resolve this error using ONLY the available schema views."
             )
-            raw_sql_response = await provider.generate_sql(
+            raw_sql_response = await _call_generate_sql_with_timeout(
+                provider,
                 repair_prompt,
                 schema_context=schema_ctx + "\n" + _GLOSSARY,
                 examples=examples,
@@ -454,7 +520,8 @@ async def chat(
 
             # 5. Generate narrative answer (only aggregated summary sent to LLM)
             result_preview = _format_result_for_llm(columns, rows, len(rows))
-            answer_response = await provider.generate(
+            answer_response = await _call_generate_with_timeout(
+                provider,
                 f"Question: {question}\n\nQuery Result:\n{result_preview}\n\nProvide a concise, accurate answer using ONLY the numbers above.",
                 system_prompt=(
                     "You are a BI analyst. Answer the user's question using ONLY the provided query results. "
@@ -473,7 +540,8 @@ async def chat(
             if current_attempt > max_retries:
                 # Fallback to conversational explanation from the LLM
                 try:
-                    conv_response = await provider.generate(
+                    conv_response = await _call_generate_with_timeout(
+                        provider,
                         question,
                         system_prompt=(
                             "You are QuantiText's intelligent Business Intelligence assistant. "
@@ -499,7 +567,8 @@ async def chat(
             current_attempt += 1
             if current_attempt > max_retries:
                 try:
-                    conv_response = await provider.generate(
+                    conv_response = await _call_generate_with_timeout(
+                        provider,
                         question,
                         system_prompt=(
                             "You are QuantiText's intelligent Business Intelligence assistant. "
@@ -511,6 +580,7 @@ async def chat(
                     answer = conv_response.text
                 except Exception:
                     answer = "The query ran into an issue. Please try rephrasing with a specific metric such as revenue or stock."
+                sql = None
 
     # 6. Generate follow-up suggestions
     follow_ups = _generate_follow_ups(question, query_result)

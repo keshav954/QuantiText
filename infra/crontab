@@ -1,6 +1,6 @@
 # QuantiText Production Crontab
-# Install with: crontab infra/crontab
-# Logs are routed to /var/log/quantitext/
+# Install with: crontab /opt/quantitext/infra/crontab
+# Logs are written to /var/log/quantitext_*.log
 
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
@@ -13,4 +13,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
 
 # 3. Daily recommendation outcome evaluation post lead time (04:00 UTC)
 0 4 * * * docker compose -f /opt/quantitext/docker-compose.prod.yml exec -T backend python -m app.jobs.evaluate_outcomes >> /var/log/quantitext_outcomes.log 2>&1
+
+# 4. Weekly executive BI report generation (Mondays at 05:00 UTC)
+0 5 * * 1 docker compose -f /opt/quantitext/docker-compose.prod.yml exec -T backend python -m app.jobs.weekly_report >> /var/log/quantitext_weekly_report.log 2>&1
 

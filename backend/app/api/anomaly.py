@@ -61,8 +61,8 @@ async def trigger_detection(
         org_id=current_user.org_id,
         details={
             "lookback_days": lookback_days,
-            "anomalies_detected": result.get("anomalies_detected", 0),
-            "alerts_created": result.get("alerts_created", 0),
+            "anomalies_detected": result.get("new_anomalies", 0),
+            "alerts_created": result.get("new_alerts", 0),
         },
         ip_address=get_client_ip(request),
     )

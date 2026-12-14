@@ -344,7 +344,7 @@ class OfflineFallbackProvider(LLMProvider):
             result_part = parts[1].strip().split("\n\nProvide")[0].strip()
 
             raw_lines = [line.strip() for line in result_part.splitlines() if line.strip()]
-            if not raw_lines or raw_lines[0] == "No results.":
+            if not raw_lines or raw_lines[0] in ("No results.", "No rows returned."):
                 ans = "The database query executed successfully, but no matching records were found for that criteria."
                 return LLMResponse(
                     text=ans,
@@ -355,11 +355,23 @@ class OfflineFallbackProvider(LLMProvider):
                     model="offline-heuristic-v2",
                 )
 
-            headers = [h.strip() for h in raw_lines[0].split("|")]
+            header_idx = next((idx for idx, line in enumerate(raw_lines) if "|" in line), None)
+            if header_idx is None:
+                ans = "The database query executed successfully, but no structured rows were returned."
+                return LLMResponse(
+                    text=ans,
+                    prompt_tokens=len(prompt.split()),
+                    completion_tokens=len(ans.split()),
+                    total_tokens=len(prompt.split()) + len(ans.split()),
+                    provider=self.provider_name,
+                    model="offline-heuristic-v2",
+                )
+
+            headers = [h.strip() for h in raw_lines[header_idx].split("|")]
             # Filter out separator lines (e.g. "----------------------")
             data_rows = [
                 [c.strip() for c in line.split("|")]
-                for line in raw_lines[1:]
+                for line in raw_lines[header_idx + 1 :]
                 if not line.startswith("-") and "|" in line
             ]
 

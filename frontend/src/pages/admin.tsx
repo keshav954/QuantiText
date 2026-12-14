@@ -10,6 +10,7 @@
  */
 
 import { useState, useCallback } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Upload,
   FileUp,
@@ -35,6 +36,7 @@ import {
 type Step = 'upload' | 'preview' | 'validate' | 'result'
 
 export function AdminPage() {
+  const queryClient = useQueryClient()
   const [step, setStep] = useState<Step>('upload')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -44,6 +46,7 @@ export function AdminPage() {
   const [preview, setPreview] = useState<UploadPreviewResponse | null>(null)
   const [mappings, setMappings] = useState<ColumnMapping[]>([])
   const [validation, setValidation] = useState<UploadValidationResult | null>(null)
+  const [replaceExisting, setReplaceExisting] = useState(false)
   const [result, setResult] = useState<UploadResult | null>(null)
 
   const reset = () => {
@@ -52,6 +55,7 @@ export function AdminPage() {
     setPreview(null)
     setMappings([])
     setValidation(null)
+    setReplaceExisting(false)
     setResult(null)
     setError(null)
   }
@@ -93,15 +97,21 @@ export function AdminPage() {
     setLoading(true)
     setError(null)
     try {
-      const res = await confirmUpload(filename, mappings, false)
+      const res = await confirmUpload(filename, mappings, replaceExisting)
       setResult(res)
       setStep('result')
+      if (res.success) {
+        queryClient.invalidateQueries({ queryKey: ['kpi'] })
+        queryClient.invalidateQueries({ queryKey: ['inventory-summary'] })
+        queryClient.invalidateQueries({ queryKey: ['inventory-list'] })
+        queryClient.invalidateQueries({ queryKey: ['forecast-list'] })
+      }
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setLoading(false)
     }
-  }, [filename, mappings])
+  }, [filename, mappings, replaceExisting, queryClient])
 
   return (
     <div className="space-y-6 max-w-[1200px] mx-auto">
@@ -151,6 +161,8 @@ export function AdminPage() {
       {step === 'validate' && validation && (
         <ValidateStep
           validation={validation}
+          replaceExisting={replaceExisting}
+          onReplaceExistingChange={setReplaceExisting}
           onConfirm={handleConfirm}
           onBack={() => setStep('preview')}
           loading={loading}
@@ -345,11 +357,15 @@ function PreviewStep({
 
 function ValidateStep({
   validation,
+  replaceExisting,
+  onReplaceExistingChange,
   onConfirm,
   onBack,
   loading,
 }: {
   validation: UploadValidationResult
+  replaceExisting: boolean
+  onReplaceExistingChange: (val: boolean) => void
   onConfirm: () => void
   onBack: () => void
   loading: boolean
@@ -408,6 +424,18 @@ function ValidateStep({
           ))}
         </div>
       )}
+
+      <label className="flex items-center gap-2.5 rounded-lg border border-border/50 bg-card px-4 py-3 text-sm cursor-pointer">
+        <input
+          id="replace-existing-checkbox"
+          type="checkbox"
+          checked={replaceExisting}
+          onChange={(e) => onReplaceExistingChange(e.target.checked)}
+          className="h-4 w-4 accent-primary rounded"
+        />
+        <span className="text-foreground">Replace existing organization sales &amp; order data</span>
+        <span className="text-xs text-muted-foreground">(unchecked = append/merge)</span>
+      </label>
 
       <div className="flex gap-3">
         <button

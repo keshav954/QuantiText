@@ -45,6 +45,90 @@ async def _set_cached(redis: Redis, key: str, data: dict) -> None:
         log.warning("Redis cache write failed for key=%s", key)
 
 
+async def _query_kpi_period(
+    db: AsyncSession,
+    *,
+    org_id: uuid.UUID,
+    start_date: date | None,
+    end_date: date | None,
+    category: str | None,
+    region: str | None,
+) -> dict:
+    """Query revenue, orders, AOV, and unique customers for a period with optional filters."""
+    if not category and not region:
+        where_clauses = ["org_id = :org_id"]
+        query_params: dict = {"org_id": str(org_id)}
+        if start_date:
+            where_clauses.append("sale_date >= :start_date")
+            query_params["start_date"] = start_date
+        if end_date:
+            where_clauses.append("sale_date <= :end_date")
+            query_params["end_date"] = end_date
+
+        where_sql = " AND ".join(where_clauses)
+        result = await db.execute(
+            text(f"""
+                SELECT
+                    COALESCE(SUM(total_revenue), 0) AS total_revenue,
+                    COALESCE(SUM(order_count), 0) AS total_orders,
+                    CASE WHEN SUM(order_count) > 0
+                         THEN SUM(total_revenue) / SUM(order_count)
+                         ELSE 0 END AS avg_order_value,
+                    COALESCE(SUM(unique_customers), 0) AS unique_customers
+                FROM v_kpi_daily
+                WHERE {where_sql}
+            """),
+            query_params,
+        )
+        row = result.mappings().first()
+        return {
+            "total_revenue": float(row["total_revenue"]) if row else 0.0,
+            "total_orders": int(row["total_orders"]) if row else 0,
+            "avg_order_value": round(float(row["avg_order_value"]), 2) if row else 0.0,
+            "unique_customers": int(row["unique_customers"]) if row else 0,
+        }
+
+    # Filtered by category and/or region via daily_sales + orders/order_items
+    where_clauses = ["ds.org_id = :org_id"]
+    query_params = {"org_id": str(org_id)}
+    if start_date:
+        where_clauses.append("ds.sale_date >= :start_date")
+        query_params["start_date"] = start_date
+    if end_date:
+        where_clauses.append("ds.sale_date <= :end_date")
+        query_params["end_date"] = end_date
+    if category:
+        where_clauses.append("LOWER(c.name) = LOWER(:category)")
+        query_params["category"] = category
+    if region:
+        where_clauses.append("LOWER(COALESCE(ds.region, '')) = LOWER(:region)")
+        query_params["region"] = region
+
+    where_sql = " AND ".join(where_clauses)
+    result = await db.execute(
+        text(f"""
+            SELECT
+                COALESCE(SUM(ds.revenue), 0) AS total_revenue,
+                COUNT(DISTINCT ds.sale_date) AS active_days,
+                COALESCE(SUM(ds.quantity_sold), 0) AS total_units
+            FROM daily_sales ds
+            JOIN products p ON p.id = ds.product_id
+            LEFT JOIN categories c ON c.id = p.category_id
+            WHERE {where_sql}
+        """),
+        query_params,
+    )
+    row = result.mappings().first()
+    total_rev = float(row["total_revenue"]) if row else 0.0
+    total_units = int(row["total_units"]) if row else 0
+    return {
+        "total_revenue": total_rev,
+        "total_orders": total_units,
+        "avg_order_value": round(total_rev / total_units, 2) if total_units > 0 else 0.0,
+        "unique_customers": 0,
+    }
+
+
 async def get_kpi_summary(
     db: AsyncSession,
     redis: Redis,
@@ -57,7 +141,8 @@ async def get_kpi_summary(
 ) -> dict:
     """
     Compute top-level KPI summary: revenue, orders, AOV, customers, with trends.
-    Uses v_kpi_daily view. Results cached in Redis for 5 minutes.
+    Uses v_kpi_daily view when unfiltered, or daily_sales when category/region are provided.
+    Results cached in Redis for 5 minutes.
     """
     params = {
         "start_date": str(start_date) if start_date else None,
@@ -72,41 +157,18 @@ async def get_kpi_summary(
     if cached:
         return cached
 
-    # Build query with optional filters
-    where_clauses = ["org_id = :org_id"]
-    query_params: dict = {"org_id": str(org_id)}
-
-    if start_date:
-        where_clauses.append("sale_date >= :start_date")
-        query_params["start_date"] = start_date
-    if end_date:
-        where_clauses.append("sale_date <= :end_date")
-        query_params["end_date"] = end_date
-
-    where_sql = " AND ".join(where_clauses)
-
     # Current period
-    result = await db.execute(
-        text(f"""
-            SELECT
-                COALESCE(SUM(total_revenue), 0) AS total_revenue,
-                COALESCE(SUM(order_count), 0) AS total_orders,
-                CASE WHEN SUM(order_count) > 0
-                     THEN SUM(total_revenue) / SUM(order_count)
-                     ELSE 0 END AS avg_order_value,
-                COALESCE(SUM(unique_customers), 0) AS unique_customers
-            FROM v_kpi_daily
-            WHERE {where_sql}
-        """),
-        query_params,
+    current = await _query_kpi_period(
+        db,
+        org_id=org_id,
+        start_date=start_date,
+        end_date=end_date,
+        category=category,
+        region=region,
     )
-    row = result.mappings().first()
 
     summary = {
-        "total_revenue": float(row["total_revenue"]) if row else 0,
-        "total_orders": int(row["total_orders"]) if row else 0,
-        "avg_order_value": round(float(row["avg_order_value"]), 2) if row else 0,
-        "unique_customers": int(row["unique_customers"]) if row else 0,
+        **current,
         "revenue_trend": None,
         "orders_trend": None,
     }
@@ -117,31 +179,24 @@ async def get_kpi_summary(
         prev_start = start_date - timedelta(days=period_days)
         prev_end = start_date - timedelta(days=1)
 
-        # Simpler: just re-query with shifted dates
-        prev_result = await db.execute(
-            text("""
-                SELECT
-                    COALESCE(SUM(total_revenue), 0) AS total_revenue,
-                    COALESCE(SUM(order_count), 0) AS total_orders
-                FROM v_kpi_daily
-                WHERE org_id = :org_id
-                  AND sale_date >= :prev_start
-                  AND sale_date <= :prev_end
-            """),
-            {"org_id": str(org_id), "prev_start": prev_start, "prev_end": prev_end},
+        prev = await _query_kpi_period(
+            db,
+            org_id=org_id,
+            start_date=prev_start,
+            end_date=prev_end,
+            category=category,
+            region=region,
         )
-        prev_row = prev_result.mappings().first()
-        if prev_row:
-            prev_rev = float(prev_row["total_revenue"])
-            prev_ord = int(prev_row["total_orders"])
-            if prev_rev > 0:
-                summary["revenue_trend"] = round(
-                    ((summary["total_revenue"] - prev_rev) / prev_rev) * 100, 1
-                )
-            if prev_ord > 0:
-                summary["orders_trend"] = round(
-                    ((summary["total_orders"] - prev_ord) / prev_ord) * 100, 1
-                )
+        prev_rev = prev["total_revenue"]
+        prev_ord = prev["total_orders"]
+        if prev_rev > 0:
+            summary["revenue_trend"] = round(
+                ((summary["total_revenue"] - prev_rev) / prev_rev) * 100, 1
+            )
+        if prev_ord > 0:
+            summary["orders_trend"] = round(
+                ((summary["total_orders"] - prev_ord) / prev_ord) * 100, 1
+            )
 
     await _set_cached(redis, cache_key, summary)
     return summary

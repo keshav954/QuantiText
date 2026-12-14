@@ -46,3 +46,9 @@ export function fetchForecastList(limit = 30): Promise<ForecastListResponse> {
 export function fetchForecast(productId: string, horizon = 30): Promise<ForecastResponse> {
   return apiFetch(`/forecast/${productId}?horizon=${horizon}`)
 }
+
+export function retrainForecast(productId: string, horizon = 30): Promise<ForecastResponse> {
+  return apiFetch(`/forecast/${productId}/retrain?horizon=${horizon}`, {
+    method: 'POST',
+  })
+}

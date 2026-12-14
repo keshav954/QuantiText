@@ -37,16 +37,33 @@ class GeminiProvider(LLMProvider):
     def is_available(self) -> bool:
         return bool(self._api_key)
 
-    def _get_llm(self, temperature: float = 0.1, max_tokens: int = 2048):
-        """Lazy-init the LangChain Gemini LLM."""
+    def _get_llm(
+        self,
+        temperature: float = 0.1,
+        max_tokens: int = 2048,
+        task_type: TaskType = TaskType.GENERAL,
+    ):
+        """Lazy-init the LangChain Gemini LLM with bounded timeout and fast chat settings."""
         from langchain_google_genai import ChatGoogleGenerativeAI
 
-        return ChatGoogleGenerativeAI(
-            model=self._model_name,
-            google_api_key=self._api_key,
-            temperature=temperature,
-            max_output_tokens=max_tokens,
-        )
+        kwargs: dict = {
+            "model": self._model_name,
+            "google_api_key": self._api_key,
+            "temperature": temperature,
+            "max_output_tokens": max_tokens,
+            "timeout": 15.0,
+            "max_retries": 1,
+        }
+        model_lower = (self._model_name or "").lower()
+        # Disable extended reasoning on flash models for interactive NL2SQL/chat latency
+        if (
+            "flash" in model_lower
+            and "lite" not in model_lower
+            and task_type in (TaskType.SQL_GENERATION, TaskType.TEXT_EXPLANATION, TaskType.GENERAL)
+        ):
+            kwargs["thinking_budget"] = 0
+
+        return ChatGoogleGenerativeAI(**kwargs)
 
     def _build_messages(
         self,
@@ -84,7 +101,7 @@ class GeminiProvider(LLMProvider):
         task_type: TaskType = TaskType.GENERAL,
     ) -> LLMResponse:
         """Generate a response using Gemini."""
-        llm = self._get_llm(temperature=temperature, max_tokens=max_tokens)
+        llm = self._get_llm(temperature=temperature, max_tokens=max_tokens, task_type=task_type)
         messages = self._build_messages(prompt, system_prompt, context)
 
         start = time.monotonic()
@@ -184,7 +201,7 @@ class GeminiProvider(LLMProvider):
         task_type: TaskType = TaskType.GENERAL,
     ) -> AsyncIterator[str]:
         """Stream tokens from Gemini."""
-        llm = self._get_llm(temperature=temperature)
+        llm = self._get_llm(temperature=temperature, task_type=task_type)
         messages = self._build_messages(prompt, system_prompt, context)
 
         async for chunk in llm.astream(messages):

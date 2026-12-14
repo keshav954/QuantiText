@@ -184,14 +184,44 @@ class AutoProvider(LLMProvider):
         task_type=TaskType.GENERAL,
     ):
         provider = self._pick_provider(task_type)
-        async for chunk in provider.stream(
-            prompt,
-            system_prompt=system_prompt,
-            context=context,
-            temperature=temperature,
-            task_type=task_type,
-        ):
-            yield chunk
+        try:
+            async for chunk in provider.stream(
+                prompt,
+                system_prompt=system_prompt,
+                context=context,
+                temperature=temperature,
+                task_type=task_type,
+            ):
+                yield chunk
+        except Exception as e:
+            fallback = self._gemini if provider is self._ollama else self._ollama
+            if fallback.is_available and fallback is not provider:
+                log.warning(
+                    "Stream failed on %s (%s), falling back to %s",
+                    provider.provider_name,
+                    e,
+                    fallback.provider_name,
+                )
+                try:
+                    async for chunk in fallback.stream(
+                        prompt,
+                        system_prompt=system_prompt,
+                        context=context,
+                        temperature=temperature,
+                        task_type=task_type,
+                    ):
+                        yield chunk
+                    return
+                except Exception:
+                    pass
+            async for chunk in self._fallback.stream(
+                prompt,
+                system_prompt=system_prompt,
+                context=context,
+                temperature=temperature,
+                task_type=task_type,
+            ):
+                yield chunk
 
 
 @lru_cache(maxsize=1)

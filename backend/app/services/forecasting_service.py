@@ -229,6 +229,10 @@ async def get_forecast(
     model = LightGBMForecaster(str(product_id), horizon=horizon)
     eval_metrics = model.evaluate(series)
     model.train(series)
+    try:
+        model.save()
+    except Exception:
+        log.debug("Skipping pickle save for product=%s", product_id, exc_info=True)
     predictions = model.predict(horizon)
     shap_features = model.explain(series)
 

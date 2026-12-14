@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { getToken, logout } from '@/api/auth'
+import { getToken, logout, switchCompany } from '@/api/auth'
 
 // Mock localStorage
 const storage: Record<string, string> = {}
@@ -52,5 +52,32 @@ describe('API Client', () => {
       writable: true,
       value: originalLocation,
     })
+  })
+
+  it('switchCompany posts org_id and stores new token', async () => {
+    storage['quantitext-token'] = 'old-token'
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        access_token: 'switched-company-jwt',
+        token_type: 'bearer',
+        expires_in: 3600,
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await switchCompany('org-123')
+
+    expect(res.access_token).toBe('switched-company-jwt')
+    expect(storage['quantitext-token']).toBe('switched-company-jwt')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/auth/switch-company',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ org_id: 'org-123' }),
+      }),
+    )
+    vi.unstubAllGlobals()
   })
 })

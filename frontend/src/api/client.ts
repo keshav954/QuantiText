@@ -1,9 +1,23 @@
 /**
- * HTTP client — thin wrapper around fetch for the backend API.
- * Automatically injects JWT token from localStorage.
+ * HTTP client — single configurable API layer for the QuantiText backend.
+ *
+ * Reads base URL from VITE_API_URL (defaulting to /api/v1 proxy).
+ * Automatically injects JWT token from localStorage and centralizes typed errors.
  */
 
-const API_BASE = '/api/v1'
+const configuredBase = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '')
+
+export const API_BASE = configuredBase || '/api/v1'
+export const API_ROOT = API_BASE.replace(/\/api\/v1$/, '')
+
+/** Build a WebSocket URL relative to VITE_API_URL or current origin. */
+export function buildWsUrl(path: string): string {
+  if (/^https?:\/\//i.test(API_BASE)) {
+    return `${API_BASE.replace(/^http/i, 'ws')}${path}`
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${protocol}//${window.location.host}${API_BASE}${path}`
+}
 
 class ApiError extends Error {
   constructor(
@@ -43,9 +57,6 @@ async function request<T>(
       }
     }
     const body = await res.json().catch(() => ({}))
-    // Extract a human-readable message from various error shapes:
-    //  - Our AppException: { error: "msg", detail: {...} }
-    //  - FastAPI HTTPException: { detail: "msg" } or { detail: [...] }
     const message =
       (typeof body.error === 'string' && body.error) ||
       (typeof body.detail === 'string' && body.detail) ||
@@ -54,7 +65,6 @@ async function request<T>(
     throw new ApiError(res.status, message, body)
   }
 
-  // Handle 204 No Content
   if (res.status === 204) return undefined as T
 
   return res.json() as Promise<T>

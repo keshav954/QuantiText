@@ -42,8 +42,14 @@ COPY --from=builder /install /install
 # Copy application source code with non-root ownership
 COPY --chown=appuser:appuser . .
 
+# Ensure runtime writable directories exist and entrypoint is executable
+RUN mkdir -p /app/data/uploads /app/data/reports /app/ml/saved_models && \
+    chown -R appuser:appuser /app/data /app/ml/saved_models && \
+    chmod +x /app/entrypoint.sh
+
 USER appuser
 
 EXPOSE 8000
 
+ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

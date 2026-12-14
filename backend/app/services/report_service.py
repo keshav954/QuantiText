@@ -403,7 +403,7 @@ async def generate_purchase_order(
         except Exception:
             params = {}
 
-    suggested_qty = int(params.get("suggested_qty", 100))
+    suggested_qty = int(params.get("suggested_qty") or 100)
     lead_time = int(params.get("lead_time_days") or row["lead_time_days"] or 7)
     unit_cost = float(params.get("unit_cost") or row["unit_cost"] or 25.0)
     urgency = str(params.get("urgency", "standard")).upper()
@@ -562,16 +562,23 @@ async def _aggregate_data(db: AsyncSession, org_id: uuid.UUID) -> dict:
     try:
         inv_result = await db.execute(
             text("""
-                SELECT stock_status, COUNT(*) AS cnt
+                SELECT status_label, COUNT(*) AS cnt
                 FROM v_inventory_status
                 WHERE org_id = :org_id
-                GROUP BY stock_status
+                GROUP BY status_label
             """),
             {"org_id": str(org_id)},
         )
-        inv_flags = {}
+        label_map = {
+            "out_of_stock": "critical",
+            "low_stock": "low",
+            "overstock": "overstock",
+            "healthy": "healthy",
+        }
+        inv_flags = {"critical": 0, "low": 0, "overstock": 0, "healthy": 0}
         for r in inv_result.mappings().all():
-            inv_flags[r["stock_status"]] = int(r["cnt"])
+            mapped = label_map.get(r["status_label"], r["status_label"])
+            inv_flags[mapped] = inv_flags.get(mapped, 0) + int(r["cnt"])
         aggregated["inventory_flags"] = inv_flags
     except Exception:
         log.debug("Inventory aggregation skipped", exc_info=True)
@@ -740,6 +747,7 @@ async def generate_purchase_order_pdf(
 ) -> bytes | None:
     """Generate a formal Purchase Order as a PDF document."""
     import io
+    from xml.sax.saxutils import escape
 
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
@@ -777,7 +785,7 @@ async def generate_purchase_order_pdf(
         except Exception:
             params = {}
 
-    suggested_qty = int(params.get("suggested_qty", 100))
+    suggested_qty = int(params.get("suggested_qty") or 100)
     lead_time = int(params.get("lead_time_days") or row["lead_time_days"] or 7)
     unit_cost = float(params.get("unit_cost") or row["unit_cost"] or 25.0)
     urgency = str(params.get("urgency", "standard")).upper()
@@ -835,8 +843,8 @@ async def generate_purchase_order_pdf(
     )
 
     story = [
-        Paragraph("QuantiText — Decision Support & Inventory Intelligence", sub_style),
-        Paragraph(f"{status_label} — {po_ref}", title_style),
+        Paragraph("QuantiText — Decision Support &amp; Inventory Intelligence", sub_style),
+        Paragraph(escape(f"{status_label} — {po_ref}"), title_style),
         Spacer(1, 12),
     ]
 
@@ -899,13 +907,13 @@ async def generate_purchase_order_pdf(
     story.append(t_items)
     story.append(Spacer(1, 15))
 
-    story.append(Paragraph("System Justification & Inventory Context", section_style))
-    reason_p = Paragraph(f"<b>Reorder Trigger:</b> {row['reason']}", sub_style)
+    story.append(Paragraph("System Justification &amp; Inventory Context", section_style))
+    reason_p = Paragraph(f"<b>Reorder Trigger:</b> {escape(str(row['reason'] or ''))}", sub_style)
     story.append(reason_p)
     story.append(Spacer(1, 20))
 
     disclaimer = Paragraph(
-        "<i>CONFIDENTIAL & SYNTHETIC DATA NOTICE: QuantiText AI Decision Support System. "
+        "<i>CONFIDENTIAL &amp; SYNTHETIC DATA NOTICE: QuantiText AI Decision Support System. "
         "Inventory figures, lead-time parameters, and costs are synthetic.</i>",
         sub_style,
     )
@@ -923,6 +931,7 @@ async def export_report_pdf_by_id(
 ) -> bytes | None:
     """Export an executive report as a PDF document."""
     import io
+    from xml.sax.saxutils import escape
 
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
@@ -977,9 +986,11 @@ async def export_report_pdf_by_id(
 
     story = [
         Paragraph("QuantiText — Executive Business Intelligence", sub_style),
-        Paragraph(report["title"], title_style),
+        Paragraph(escape(str(report["title"])), title_style),
         Paragraph(
-            f"Report Type: {report['report_type'].upper()} | Generated: {report['created_at']}",
+            escape(
+                f"Report Type: {report['report_type'].upper()} | Generated: {report['created_at']}"
+            ),
             sub_style,
         ),
         Spacer(1, 12),
@@ -987,8 +998,12 @@ async def export_report_pdf_by_id(
 
     if report.get("narrative"):
         story.append(Paragraph("Executive Summary", section_style))
-        story.append(Paragraph(report["narrative"], body_style))
-        story.append(Spacer(1, 10))
+        for para in str(report["narrative"]).split("\n\n"):
+            cleaned = para.strip()
+            if cleaned:
+                story.append(Paragraph(escape(cleaned).replace("\n", "<br/>"), body_style))
+                story.append(Spacer(1, 6))
+        story.append(Spacer(1, 6))
 
     agg = report.get("aggregated_data") or {}
 

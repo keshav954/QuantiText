@@ -141,3 +141,95 @@ async def test_export_report_pdf_endpoint(async_client):
                 assert response.content.startswith(b"%PDF")
     finally:
         _test_app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.asyncio
+async def test_pdf_generation_escapes_xml_and_handles_none_qty():
+    """PDF generators must escape &, <, > in text and handle suggested_qty=None cleanly."""
+    from datetime import UTC, datetime
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from app.services.report_service import (
+        export_report_pdf_by_id,
+        generate_purchase_order_pdf,
+    )
+
+    org_id = uuid.uuid4()
+    rec_id = uuid.uuid4()
+
+    db = AsyncMock()
+    po_row = {
+        "id": rec_id,
+        "org_id": org_id,
+        "product_id": uuid.uuid4(),
+        "action_type": "investigate",
+        "reason": "Demand < 50% & supplier delay > 3 days",
+        "parameters": {"suggested_qty": None, "urgency": "high"},
+        "status": "approved",
+        "approved_by": uuid.uuid4(),
+        "decided_at": datetime.now(UTC),
+        "created_at": datetime.now(UTC),
+        "product_name": "Widget & Gadget <Pro>",
+        "sku": "SKU-1",
+        "category_name": "Tools & Parts",
+        "stock_on_hand": 10,
+        "reorder_point": 25,
+        "lead_time_days": 7,
+        "unit_cost": 15.0,
+        "approver_name": "Admin",
+        "approver_email": "admin@demo.local",
+        "org_name": "Demo & Co.",
+    }
+    po_res = MagicMock()
+    po_res.mappings = MagicMock(return_value=MagicMock(first=MagicMock(return_value=po_row)))
+    db.execute = AsyncMock(return_value=po_res)
+
+    po_pdf = await generate_purchase_order_pdf(db, org_id=org_id, recommendation_id=rec_id)
+    assert po_pdf is not None and po_pdf.startswith(b"%PDF")
+
+    fake_report = {
+        "id": uuid.uuid4(),
+        "org_id": org_id,
+        "generated_by": None,
+        "title": "Q4 Review & Outlook <2026>",
+        "report_type": "weekly",
+        "created_at": datetime.now(UTC),
+        "narrative": "Revenue grew > 10% in Home & Garden.\n\nStock < target on 2 SKUs.",
+        "aggregated_data": {"kpi_summary": {"total_revenue": 1000, "total_orders": 10}},
+    }
+    with patch("app.services.report_service.get_report", AsyncMock(return_value=fake_report)):
+        rep_pdf = await export_report_pdf_by_id(db, org_id=org_id, report_id=fake_report["id"])
+        assert rep_pdf is not None and rep_pdf.startswith(b"%PDF")
+
+
+@pytest.mark.asyncio
+async def test_weekly_report_job():
+    """Weekly report job should generate reports for each org returned from DB."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from app.jobs.weekly_report import run_weekly_reports
+
+    org_id = str(uuid.uuid4())
+    mock_conn = AsyncMock()
+    mock_conn.execute = AsyncMock(
+        return_value=MagicMock(fetchall=MagicMock(return_value=[(org_id, "Demo Org")]))
+    )
+    mock_begin_cm = AsyncMock()
+    mock_begin_cm.__aenter__.return_value = mock_conn
+    mock_begin_cm.__aexit__.return_value = None
+
+    mock_session = AsyncMock()
+    mock_session_cm = AsyncMock()
+    mock_session_cm.__aenter__.return_value = mock_session
+    mock_session_cm.__aexit__.return_value = None
+
+    with (
+        patch("app.jobs.weekly_report.engine") as mock_engine,
+        patch("app.jobs.weekly_report.AsyncSessionLocal", return_value=mock_session_cm),
+        patch("app.jobs.weekly_report.generate_report", new=AsyncMock()) as mock_gen,
+    ):
+        mock_engine.begin.return_value = mock_begin_cm
+        res = await run_weekly_reports()
+
+    assert res == {"orgs_total": 1, "generated": 1, "errors": 0}
+    assert mock_gen.await_count == 1

@@ -131,3 +131,62 @@ async def test_what_if_endpoint_requires_auth(async_client):
         json={"demand_change_pct": 20.0, "lead_time_delay_days": 5},
     )
     assert response.status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+async def test_simulate_what_if_zero_stock_sorts_first():
+    """Products with stock=0 (stockout_in_days=0.0) should sort ahead of positive stock."""
+    import uuid
+    from unittest.mock import AsyncMock, patch
+
+    from app.services.inventory_service import simulate_what_if
+
+    pid_zero = uuid.uuid4()
+    pid_low = uuid.uuid4()
+    fake_rows = [
+        {
+            "product_id": pid_low,
+            "sku": "SKU-LOW",
+            "product_name": "Low Item",
+            "category_name": "General",
+            "stock_on_hand": 20,
+            "reorder_point": 30,
+            "lead_time_days": 7,
+            "min_order_qty": 5,
+            "unit_cost": 10.0,
+            "holding_cost_pct": 0.2,
+            "last_updated": None,
+        },
+        {
+            "product_id": pid_zero,
+            "sku": "SKU-ZERO",
+            "product_name": "Out Item",
+            "category_name": "General",
+            "stock_on_hand": 0,
+            "reorder_point": 30,
+            "lead_time_days": 7,
+            "min_order_qty": 5,
+            "unit_cost": 10.0,
+            "holding_cost_pct": 0.2,
+            "last_updated": None,
+        },
+    ]
+    fake_stats = {
+        str(pid_low): {"avg": 5.0, "std": 1.0, "annual": 1000.0},
+        str(pid_zero): {"avg": 5.0, "std": 1.0, "annual": 1000.0},
+    }
+
+    with (
+        patch(
+            "app.services.inventory_service._load_inventory_rows", AsyncMock(return_value=fake_rows)
+        ),
+        patch(
+            "app.services.inventory_service._load_demand_stats", AsyncMock(return_value=fake_stats)
+        ),
+    ):
+        result = await simulate_what_if(
+            AsyncMock(), org_id=uuid.uuid4(), demand_change_pct=10.0, lead_time_delay_days=3
+        )
+
+    assert result["items"][0]["sku"] == "SKU-ZERO"
+    assert result["items"][0]["stockout_in_days"] == 0.0

@@ -313,7 +313,12 @@ async def simulate_what_if(
         )
 
     risk_rank = {"high": 0, "medium": 1, "low": 2, "none": 3}
-    item_results.sort(key=lambda x: (risk_rank[x["stockout_risk"]], x["stockout_in_days"] or 9999))
+    item_results.sort(
+        key=lambda x: (
+            risk_rank[x["stockout_risk"]],
+            x["stockout_in_days"] if x["stockout_in_days"] is not None else 9999,
+        )
+    )
 
     scenario_name = f"Demand {demand_change_pct:+.0f}%, Supplier Lead Time +{lead_time_delay_days}d"
 

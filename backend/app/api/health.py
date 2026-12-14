@@ -5,7 +5,7 @@ Used by Docker healthcheck, load balancers, and the frontend to confirm the back
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,12 +16,14 @@ router = APIRouter(tags=["health"])
 
 @router.get("/health")
 async def health_check(
+    response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """
     Returns service status including DB and Redis connectivity.
+    Returns HTTP 503 if PostgreSQL is unreachable so load balancers and Docker fail cleanly.
     """
-    status = {
+    payload = {
         "status": "healthy",
         "timestamp": datetime.now(UTC).isoformat(),
         "version": "0.1.0",
@@ -32,19 +34,22 @@ async def health_check(
     try:
         result = await db.execute(text("SELECT 1"))
         result.scalar()
-        status["services"]["postgres"] = "up"
+        payload["services"]["postgres"] = "up"
     except Exception:
-        status["services"]["postgres"] = "down"
-        status["status"] = "degraded"
+        payload["services"]["postgres"] = "down"
+        payload["status"] = "degraded"
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
     # Check Redis
     try:
         redis = await get_redis()
         await redis.ping()
-        status["services"]["redis"] = "up"
+        payload["services"]["redis"] = "up"
     except Exception:
-        status["services"]["redis"] = "down"
-    return status
+        payload["services"]["redis"] = "down"
+        if payload["status"] == "healthy":
+            payload["status"] = "degraded"
+    return payload
 
 
 @router.get("/metrics")

@@ -4,60 +4,76 @@
 
 @layer base {
   :root {
-    /* ── Light theme ────────────────────────────────── */
-    --background: 0 0% 100%;
-    --foreground: 224 71.4% 4.1%;
-    --card: 0 0% 100%;
-    --card-foreground: 224 71.4% 4.1%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 224 71.4% 4.1%;
-    --primary: 243 75% 59%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 220 14.3% 95.9%;
-    --secondary-foreground: 220.9 39.3% 11%;
-    --muted: 220 14.3% 95.9%;
-    --muted-foreground: 220 8.9% 46.1%;
-    --accent: 220 14.3% 95.9%;
-    --accent-foreground: 220.9 39.3% 11%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 20% 98%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 243 75% 59%;
-    --radius: 0.625rem;
+    /* ── Editorial Light Theme (Ivory + Ink + Burnt Orange) ── */
+    --background: 40 36% 95%;         /* #F7F4EE ivory */
+    --foreground: 50 18% 7%;          /* #15140F ink */
+    --card: 40 100% 99%;              /* #FFFDF9 surface */
+    --card-foreground: 50 18% 7%;     /* #15140F */
+    --popover: 40 100% 99%;           /* #FFFDF9 */
+    --popover-foreground: 50 18% 7%;  /* #15140F */
+    --primary: 21 71% 41%;            /* #B4531F burnt orange */
+    --primary-foreground: 40 100% 99%;
+    --secondary: 40 32% 91%;          /* #EFE9DD muted track */
+    --secondary-foreground: 50 18% 7%;
+    --muted: 40 32% 91%;              /* #EFE9DD */
+    --muted-foreground: 41 10% 38%;   /* #6B6558 muted text */
+    --accent: 40 30% 90%;
+    --accent-foreground: 50 18% 7%;
+    --destructive: 8 64% 43%;
+    --destructive-foreground: 40 100% 99%;
+    --border: 40 26% 85%;             /* #E4DED2 */
+    --input: 40 26% 85%;
+    --ring: 21 71% 41%;
+    --radius: 0.875rem;               /* 14px cards */
 
-    /* ── BI semantic colors ─────────────────────────── */
-    --healthy: 152 69% 41%;
-    --warning: 38 92% 50%;
-    --critical: 0 84% 60%;
-    --forecast: 217 91% 60%;
+    /* ── Editorial raw hex helpers & semantics ─────────────── */
+    --editorial-ink: #15140F;
+    --editorial-ivory: #F7F4EE;
+    --editorial-surface: #FFFDF9;
+    --editorial-border: #E4DED2;
+    --editorial-track: #EFE9DD;
+    --editorial-muted: #6B6558;
+    --editorial-accent: #B4531F;
+    --editorial-accent-light: #E8A87C;
+    --editorial-highlight-tint: rgba(180, 83, 31, 0.16);
+    --editorial-shadow: 0 12px 32px -16px rgba(21, 20, 15, 0.18);
+
+    /* ── BI semantic colors ────────────────────────────────── */
+    --healthy: 157 26% 33%;           /* #3F6B5A positive */
+    --warning: 28 74% 42%;
+    --critical: 8 64% 43%;
+    --forecast: 21 71% 41%;
   }
 
   .dark {
-    --background: 224 71% 4%;
-    --foreground: 210 20% 98%;
-    --card: 224 50% 8%;
-    --card-foreground: 210 20% 98%;
-    --popover: 224 50% 8%;
-    --popover-foreground: 210 20% 98%;
-    --primary: 243 75% 65%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 215 27.9% 16.9%;
-    --secondary-foreground: 210 20% 98%;
-    --muted: 215 27.9% 16.9%;
-    --muted-foreground: 217.9 10.6% 64.9%;
-    --accent: 215 27.9% 16.9%;
-    --accent-foreground: 210 20% 98%;
-    --destructive: 0 72.2% 50.6%;
-    --destructive-foreground: 210 20% 98%;
-    --border: 215 27.9% 16.9%;
-    --input: 215 27.9% 16.9%;
-    --ring: 243 75% 65%;
+    /* ── Ink-Based Dark Theme ──────────────────────────────── */
+    --background: 48 18% 7%;          /* #15140F ink */
+    --foreground: 40 36% 95%;         /* #F7F4EE ivory */
+    --card: 45 16% 10%;               /* #1E1C16 */
+    --card-foreground: 40 36% 95%;
+    --popover: 45 16% 12%;
+    --popover-foreground: 40 36% 95%;
+    --primary: 24 70% 70%;            /* #E8A87C light burnt orange on dark */
+    --primary-foreground: 50 18% 7%;
+    --secondary: 43 13% 16%;          /* #2D2922 */
+    --secondary-foreground: 40 36% 95%;
+    --muted: 43 13% 16%;
+    --muted-foreground: 40 14% 67%;   /* #B5AEA0 >= 4.5:1 on #15140F */
+    --accent: 43 13% 18%;
+    --accent-foreground: 40 36% 95%;
+    --destructive: 8 72% 58%;
+    --destructive-foreground: 50 18% 7%;
+    --border: 42 13% 21%;             /* #3D382E */
+    --input: 42 13% 21%;
+    --ring: 24 70% 70%;
 
-    --healthy: 152 69% 46%;
-    --warning: 38 92% 55%;
-    --critical: 0 84% 55%;
-    --forecast: 217 91% 65%;
+    --editorial-highlight-tint: rgba(232, 168, 124, 0.2);
+    --editorial-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.55);
+
+    --healthy: 156 31% 56%;
+    --warning: 32 75% 60%;
+    --critical: 8 72% 62%;
+    --forecast: 24 70% 70%;
   }
 }
 
@@ -67,13 +83,16 @@
   }
 
   body {
-    @apply bg-background text-foreground font-sans;
+    @apply bg-background text-foreground font-mono;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 
-  /* Smooth scrollbar for dark mode */
+  h1, h2, h3, .font-editorial {
+    font-family: Fraunces, Georgia, serif;
+  }
+
   ::-webkit-scrollbar {
-    @apply w-2;
+    @apply w-2 h-2;
   }
 
   ::-webkit-scrollbar-track {
@@ -81,44 +100,89 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    @apply bg-muted-foreground/20 rounded-full;
+    @apply bg-muted-foreground/25 rounded-full;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-muted-foreground/40;
+    @apply bg-muted-foreground/45;
   }
 }
 
 @layer utilities {
-  /* Glass morphism card effect */
-  .glass {
-    @apply bg-card/80 backdrop-blur-xl border border-border/50;
+  .editorial-card {
+    @apply bg-card border border-border rounded-[14px];
   }
 
-  /* Gradient text */
-  .text-gradient {
-    @apply bg-clip-text text-transparent bg-gradient-to-r from-primary to-purple-500;
+  .editorial-main-card {
+    @apply bg-card border border-border rounded-[16px];
+    box-shadow: var(--editorial-shadow);
+  }
+
+  .editorial-micro-label {
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-size: 11px;
+    line-height: 1.3;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+  }
+
+  .highlight-long {
+    background-color: var(--editorial-highlight-tint);
+    border-bottom: 2px solid hsl(var(--primary));
+    padding: 0 2px;
+    border-radius: 3px;
+  }
+
+  .highlight-repeat {
+    border-bottom: 2px dotted hsl(var(--primary));
+    padding-bottom: 1px;
   }
 
   /* Skeleton shimmer effect */
   .skeleton {
-    @apply bg-gradient-to-r from-muted via-muted-foreground/5 to-muted;
+    @apply bg-gradient-to-r from-muted via-muted-foreground/10 to-muted;
     background-size: 200% 100%;
     @apply animate-shimmer rounded-md;
   }
 
-  /* KPI card hover glow */
   .kpi-glow {
-    @apply transition-all duration-300;
+    @apply transition-colors duration-200;
   }
 
-  .kpi-glow:hover {
-    box-shadow: 0 0 20px hsl(var(--primary) / 0.15),
-      0 8px 32px hsl(var(--primary) / 0.08);
-  }
-
-  /* Focus ring for accessibility */
   .focus-ring {
     @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+
+  html,
+  body,
+  main {
+    background: #ffffff !important;
+    color: #15140f !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  .editorial-card,
+  .editorial-main-card {
+    box-shadow: none !important;
+    border-color: #d4cec2 !important;
+    break-inside: avoid;
   }
 }

@@ -49,11 +49,19 @@ cd backend && ruff check . && ruff format .
 # Frontend dev server (requires Node.js 20+)
 cd frontend && npm install && npm run dev
 
-# Frontend lint
-cd frontend && npm run lint
+# Frontend lint & typecheck
+cd frontend && npm run lint && npm run typecheck
 
 # Frontend tests
 cd frontend && npm test
+```
+
+#### Frontend API URL & CORS Configuration
+- All API calls and WebSocket URLs are centralized in `frontend/src/api/client.ts`.
+- Set `VITE_API_URL` (for example `VITE_API_URL=https://api.yourdomain.com/api/v1`) when hosting the frontend on a different origin from FastAPI; when unset, it defaults to `/api/v1` (proxied by Vite/NGINX).
+- When using a separate origin via `VITE_API_URL`, add the exact frontend origin (e.g. `https://app.yourdomain.com`) to `CORS_ORIGINS` in the backend `.env` so browser preflight & credentialed requests succeed.
+
+```bash
 
 # Alembic migrations
 cd backend && alembic revision --autogenerate -m "description"
@@ -79,10 +87,13 @@ python -m docs.eval.eval_inventory
 ### Production Deployment
 
 ```bash
-# See full deployment guide
+# One-command deploy (generates .env secrets, builds, migrates, and optionally seeds)
+./deploy.sh --seed
+
+# Or see the full deployment guide
 cat infra/DEPLOY.md
 
-# Quick production deploy
+# Manual production deploy
 docker compose -f docker-compose.prod.yml up --build -d
 ```
 
@@ -114,7 +125,7 @@ backend/app/
 | Feature / Subsystem | Status | Details |
 |---------------------|--------|---------|
 | **Scaffold & DevOps** | Done | Docker Compose, multi-stage non-root Dockerfile with dev arg, CI workflow |
-| **Database & Migrations** | Done | PostgreSQL 16, Alembic migrations (0001–0005), read-only role permissions (`bi_readonly`) |
+| **Database & Migrations** | Done | PostgreSQL 16, Alembic migrations (0001–0006), read-only role permissions (`bi_readonly`) |
 | **Auth & RBAC** | Done | JWT bearer authentication, 60m expiry, argon2id hashing, password change, robust key validation |
 | **Audit Logging** | Done | Audit trails on auth, kpi, inventory, anomalies, forecasting, copilot, and reports |
 | **Frontend Dashboard** | Done | React + Vite + TypeScript, KPI tracking, Recharts, dark mode, alert feed, copilot chat |
@@ -128,7 +139,7 @@ backend/app/
 | **Report Generation** | Done | Executive and operational PDF reports generated via ReportLab |
 | **BYOD Data Onboarding** | Done | Multi-tenant CSV upload, schema mapping, and validation |
 | **pgvector Few-Shot Retrieval** | Partial | Fallback & schema few-shot examples in place; dedicated pgvector embedding index planned |
-| **Weekly Scheduled Report Cron** | Partial | Core service method and schema ready; standing daemon requires production beat worker |
+| **Weekly Scheduled Report Cron** | Done | `app.jobs.weekly_report` job wired into `infra/crontab` (Mondays 05:00 UTC) |
 | **DOCX Report Export** | Not built | High-fidelity PDF export implemented via ReportLab; DOCX export omitted |
 
 ## Evaluation Results (Synthetic Data)

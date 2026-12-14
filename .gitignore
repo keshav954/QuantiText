@@ -57,9 +57,10 @@ htmlcov/
 *.pdf
 !docs/**/*.pdf
 
-# Uploaded data (BYOD)
+# Uploaded & downloaded datasets (BYOD / cache)
 data/uploads/
 data/reports/
+data/kaggle/
 data/*.parquet
 *.parquet
 
@@ -69,3 +70,6 @@ be.txt
 fe.txt
 build_*.txt
 up_log.txt
+
+# Archives
+*.zip

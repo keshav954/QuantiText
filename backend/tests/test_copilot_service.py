@@ -220,3 +220,64 @@ async def test_record_message_feedback_saves_metadata():
     assert meta["feedback"]["comment"] == "Accurate query"
     assert meta["feedback"]["user_id"] == str(user_id)
     assert db.commit.called
+
+
+def test_validate_and_secure_sql_allows_recommendations():
+    """recommendations table is allowed and scoped to org_id."""
+    my_org = "11111111-1111-1111-1111-111111111111"
+    sql = "SELECT action_type, status FROM recommendations WHERE org_id = '<org_id>' LIMIT 5"
+    secured = validate_and_secure_sql(sql, my_org)
+    assert f"SELECT * FROM recommendations WHERE org_id = '{my_org}'" in secured
+
+
+@pytest.mark.asyncio
+async def test_offline_fallback_parses_formatted_result():
+    """OfflineFallbackProvider.generate should parse _format_result_for_llm output accurately."""
+    from app.services.copilot_service import _format_result_for_llm
+    from app.services.llm.fallback_provider import OfflineFallbackProvider
+
+    provider = OfflineFallbackProvider()
+    preview = _format_result_for_llm(
+        ["total_revenue", "estimated_profit", "total_orders", "avg_order_value"],
+        [[12500.50, 4375.18, 250, 50.0]],
+        1,
+    )
+    resp = await provider.generate(
+        f"Question: What is the total revenue for the last 30 days?\n\nQuery Result:\n{preview}\n\nProvide a concise answer."
+    )
+    assert "12,500.50" in resp.text
+    assert "250" in resp.text
+
+    empty_resp = await provider.generate(
+        "Question: What is the revenue?\n\nQuery Result:\nNo rows returned.\n\nProvide a concise answer."
+    )
+    assert "no matching records" in empty_resp.text.lower()
+
+
+def test_validate_and_secure_sql_replaces_current_org_id_placeholder():
+    """<current_org_id> placeholders from prompts must be replaced cleanly."""
+    my_org = "11111111-1111-1111-1111-111111111111"
+    sql = "SELECT SUM(total_revenue) FROM v_kpi_daily WHERE org_id = '<current_org_id>' LIMIT 1"
+    secured = validate_and_secure_sql(sql, my_org)
+    assert "<current_org_id>" not in secured
+    assert f"org_id = '{my_org}'" in secured
+
+
+@pytest.mark.asyncio
+async def test_copilot_sql_fallback_on_provider_error():
+    """_call_generate_sql_with_timeout falls back cleanly when primary LLM fails."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from app.services.copilot_service import _call_generate_sql_with_timeout
+
+    failing_provider = MagicMock()
+    failing_provider.generate_sql = AsyncMock(side_effect=RuntimeError("API timeout"))
+
+    resp = await _call_generate_sql_with_timeout(
+        failing_provider,
+        "What is the total revenue for the last 30 days?",
+        schema_context="",
+        examples=[],
+    )
+    assert resp.provider == "offline_fallback"
+    assert "SELECT" in resp.text.upper()

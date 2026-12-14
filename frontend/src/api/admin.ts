@@ -3,8 +3,7 @@
  */
 
 import { useMutation } from '@tanstack/react-query'
-
-const API_BASE = '/api/v1'
+import { API_BASE } from '@/api/client'
 
 // ── Types ────────────────────────────────────────────────
 

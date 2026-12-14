@@ -2,6 +2,11 @@
 .git
 .gitignore
 
+# Environment files (never bake secrets into Docker images)
+.env
+.env.*
+!.env.example
+
 # Python caches
 __pycache__/
 *.py[cod]

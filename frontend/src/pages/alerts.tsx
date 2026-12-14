@@ -5,6 +5,7 @@
 
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { buildWsUrl } from '@/api/client'
 import {
   Bell,
   AlertTriangle,
@@ -220,7 +221,7 @@ export function AlertsPage() {
 
   const [wsConnected, setWsConnected] = useState(false)
 
-  // Real-time alerts WebSocket connection
+  // Real-time alerts WebSocket connection with heartbeat and auto-reconnect
   useEffect(() => {
     const token =
       localStorage.getItem('quantitext-token') ||
@@ -229,25 +230,58 @@ export function AlertsPage() {
       ''
     if (!token) return
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const host = window.location.host
-    const wsUrl = `${protocol}//${host}/api/v1/alerts/ws?token=${encodeURIComponent(token)}`
-
+    let disposed = false
     let ws: WebSocket | null = null
-    try {
-      ws = new WebSocket(wsUrl)
-      ws.onopen = () => setWsConnected(true)
-      ws.onmessage = () => {
-        queryClient.invalidateQueries({ queryKey: ['alerts'] })
-        queryClient.invalidateQueries({ queryKey: ['anomalies'] })
+    let pingTimer: ReturnType<typeof setInterval> | null = null
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+    let attempt = 0
+
+    const connect = () => {
+      if (disposed) return
+      const wsUrl = buildWsUrl(`/alerts/ws?token=${encodeURIComponent(token)}`)
+
+      try {
+        ws = new WebSocket(wsUrl)
+        ws.onopen = () => {
+          attempt = 0
+          setWsConnected(true)
+          pingTimer = setInterval(() => {
+            if (ws?.readyState === WebSocket.OPEN) {
+              ws.send('ping')
+            }
+          }, 25_000)
+        }
+        ws.onmessage = (event) => {
+          if (event.data === 'pong') return
+          queryClient.invalidateQueries({ queryKey: ['alerts'] })
+          queryClient.invalidateQueries({ queryKey: ['anomalies'] })
+        }
+        ws.onclose = () => {
+          setWsConnected(false)
+          if (pingTimer) {
+            clearInterval(pingTimer)
+            pingTimer = null
+          }
+          if (!disposed) {
+            const delay = Math.min(30_000, 1000 * 2 ** attempt)
+            attempt += 1
+            reconnectTimer = setTimeout(connect, delay)
+          }
+        }
+        ws.onerror = () => {
+          setWsConnected(false)
+        }
+      } catch {
+        setWsConnected(false)
       }
-      ws.onclose = () => setWsConnected(false)
-      ws.onerror = () => setWsConnected(false)
-    } catch {
-      setWsConnected(false)
     }
 
+    connect()
+
     return () => {
+      disposed = true
+      if (pingTimer) clearInterval(pingTimer)
+      if (reconnectTimer) clearTimeout(reconnectTimer)
       if (ws) ws.close()
     }
   }, [queryClient])
@@ -296,7 +330,16 @@ export function AlertsPage() {
         <div className="bg-emerald-400/10 border border-emerald-400/20 rounded-xl p-3 text-sm text-emerald-400 flex items-center gap-2">
           <CheckCheck className="h-4 w-4" />
           Detection complete: {detectMutation.data.new_anomalies} new anomalies,{' '}
-          {detectMutation.data.new_alerts} new alerts · {detectMutation.data.period_checked}
+          {detectMutation.data.new_alerts} new alerts
+          {detectMutation.data.recommendations_created
+            ? `, ${detectMutation.data.recommendations_created} recommendations`
+            : ''}{' '}
+          · {detectMutation.data.period_checked}
+        </div>
+      )}
+      {detectMutation.isError && (
+        <div className="bg-critical/10 border border-critical/30 rounded-xl p-3 text-sm text-critical">
+          Detection failed: {(detectMutation.error as Error)?.message ?? 'Unauthorized or error'}
         </div>
       )}
 

@@ -7,11 +7,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db, require_role
 from app.core.audit import get_client_ip, log_audit
+from app.core.config import settings
+from app.core.exceptions import ForbiddenError
 from app.models.user import User
 from app.schemas.auth import (
     ChangePasswordRequest,
+    CompanyOption,
     LoginRequest,
     RegisterRequest,
+    SwitchCompanyRequest,
     TokenResponse,
     UserRead,
 )
@@ -88,12 +92,89 @@ async def register(
 
 @router.get("/me", response_model=UserRead)
 async def get_me(
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> UserRead:
     """
-    Get the currently authenticated user's profile.
+    Get the currently authenticated user's profile including active organization name.
     """
-    return UserRead.model_validate(current_user)
+    org = await auth_service.get_user_org(db, current_user.org_id)
+    return UserRead(
+        id=current_user.id,
+        org_id=current_user.org_id,
+        org_name=org.name if org else None,
+        org_slug=org.slug if org else None,
+        email=current_user.email,
+        full_name=current_user.full_name,
+        role=current_user.role,
+        is_active=current_user.is_active,
+        created_at=current_user.created_at,
+    )
+
+
+def _demo_switcher_enabled() -> bool:
+    """Allow cross-company demo switching only in debug mode or when explicitly enabled."""
+    return bool(settings.DEBUG or settings.ALLOW_DEMO_ORG_SWITCHER)
+
+
+@router.get("/demo-companies", response_model=list[CompanyOption])
+async def list_demo_companies(
+    db: AsyncSession = Depends(get_db),
+) -> list[CompanyOption]:
+    """List seeded demo companies for the login quick-selector (disabled in strict prod)."""
+    if not _demo_switcher_enabled():
+        return []
+    items = await auth_service.list_switchable_companies(db)
+    return [CompanyOption(**item) for item in items]
+
+
+@router.get("/companies", response_model=list[CompanyOption])
+async def list_companies(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[CompanyOption]:
+    """List companies visible to the authenticated user (all when demo switcher is enabled)."""
+    if _demo_switcher_enabled():
+        items = await auth_service.list_switchable_companies(db)
+        return [CompanyOption(**item) for item in items]
+
+    org = await auth_service.get_user_org(db, current_user.org_id)
+    if not org:
+        return []
+    return [
+        CompanyOption(
+            id=org.id,
+            name=org.name,
+            slug=org.slug,
+            source=auth_service.infer_org_source(org),
+            admin_email=current_user.email,
+        )
+    ]
+
+
+@router.post("/switch-company", response_model=TokenResponse)
+async def switch_company(
+    body: SwitchCompanyRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> TokenResponse:
+    """Issue a new JWT scoped to the target company (only when demo switcher is enabled)."""
+    if not _demo_switcher_enabled():
+        raise ForbiddenError("Company switching is disabled in strict production mode")
+
+    token_data, target_user = await auth_service.switch_company_token(db, target_org_id=body.org_id)
+    await log_audit(
+        db,
+        action="switch_company",
+        resource="org",
+        resource_id=str(target_user.org_id),
+        user_id=current_user.id,
+        org_id=target_user.org_id,
+        details={"from_org_id": str(current_user.org_id), "as_email": target_user.email},
+        ip_address=get_client_ip(request),
+    )
+    return TokenResponse(**token_data)
 
 
 @router.post("/change-password", status_code=200)

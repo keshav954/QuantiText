@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.core.security import create_access_token, hash_password, verify_password
+from app.models.org import Org
 from app.models.user import User
 
 
@@ -114,3 +115,74 @@ async def change_password(
     user.hashed_password = hash_password(new_password)
     db.add(user)
     await db.commit()
+
+
+def infer_org_source(org: Org) -> str:
+    """Map org.settings['source'] into a human-friendly source label."""
+    raw = (
+        str((org.settings or {}).get("source", "")).lower()
+        if isinstance(org.settings, dict)
+        else ""
+    )
+    if "kaggle" in raw:
+        return "Kaggle"
+    if "excel" in raw:
+        return "MS Excel"
+    if "raw" in raw:
+        return "Raw SQL"
+    return "Seeded"
+
+
+async def get_user_org(db: AsyncSession, org_id: uuid.UUID) -> Org | None:
+    """Fetch organization metadata for a user's org_id."""
+    result = await db.execute(select(Org).where(Org.id == org_id))
+    return result.scalar_one_or_none()
+
+
+async def list_switchable_companies(db: AsyncSession) -> list[dict]:
+    """List organizations with an active primary admin account for demo switching."""
+    orgs = (await db.execute(select(Org).order_by(Org.name))).scalars().all()
+    users = (
+        (await db.execute(select(User).where(User.is_active.is_(True)).order_by(User.created_at)))
+        .scalars()
+        .all()
+    )
+    primary_email_by_org: dict[uuid.UUID, str] = {}
+    for user in users:
+        existing = primary_email_by_org.get(user.org_id)
+        if existing is None or (user.role == "admin" and not existing.startswith("admin")):
+            primary_email_by_org[user.org_id] = user.email
+
+    return [
+        {
+            "id": org.id,
+            "name": org.name,
+            "slug": org.slug,
+            "source": infer_org_source(org),
+            "admin_email": primary_email_by_org.get(org.id),
+        }
+        for org in orgs
+    ]
+
+
+async def switch_company_token(
+    db: AsyncSession,
+    *,
+    target_org_id: uuid.UUID,
+) -> tuple[dict, User]:
+    """Issue a fresh JWT for an active user in target_org_id (preferring admin role)."""
+    org = await get_user_org(db, target_org_id)
+    if not org:
+        raise NotFoundError("Organization", str(target_org_id))
+
+    result = await db.execute(
+        select(User)
+        .where(User.org_id == target_org_id, User.is_active.is_(True))
+        .order_by(User.created_at)
+    )
+    candidates = result.scalars().all()
+    if not candidates:
+        raise NotFoundError("Active user for organization", str(target_org_id))
+
+    target_user = next((u for u in candidates if u.role == "admin"), candidates[0])
+    return build_token_for_user(target_user), target_user

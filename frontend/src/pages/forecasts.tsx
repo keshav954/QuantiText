@@ -4,7 +4,7 @@
  */
 
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AreaChart,
   Area,
@@ -23,8 +23,9 @@ import {
   AlertCircle,
   Brain,
   Calendar,
+  RefreshCw,
 } from 'lucide-react'
-import { fetchForecastList, fetchForecast, type ForecastSummary } from '@/api/forecast'
+import { fetchForecastList, fetchForecast, retrainForecast, type ForecastSummary } from '@/api/forecast'
 
 const HORIZON_OPTIONS = [7, 14, 30, 60, 90]
 
@@ -33,6 +34,7 @@ const SHAP_COLORS = [
 ]
 
 export function ForecastsPage() {
+  const queryClient = useQueryClient()
   const [selectedProduct, setSelectedProduct] = useState<ForecastSummary | null>(null)
   const [horizon, setHorizon] = useState(30)
 
@@ -47,6 +49,16 @@ export function ForecastsPage() {
     queryKey: ['forecast', selectedProduct?.product_id, horizon],
     queryFn: () => fetchForecast(selectedProduct!.product_id, horizon),
     enabled: !!selectedProduct,
+  })
+
+  const retrainMutation = useMutation({
+    mutationFn: () => retrainForecast(selectedProduct!.product_id, horizon),
+    onSuccess: (data) => {
+      if (selectedProduct) {
+        queryClient.setQueryData(['forecast', selectedProduct.product_id, horizon], data)
+      }
+      queryClient.invalidateQueries({ queryKey: ['forecast-list'] })
+    },
   })
 
   const forecasts = forecastQuery.data
@@ -221,8 +233,23 @@ export function ForecastsPage() {
                         cached
                       </span>
                     )}
+                    <button
+                      id="retrain-forecast-btn"
+                      onClick={() => retrainMutation.mutate()}
+                      disabled={retrainMutation.isPending}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/80 disabled:opacity-50 transition-colors"
+                      title="Retrain LightGBM model (Manager+)"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${retrainMutation.isPending ? 'animate-spin' : ''}`} />
+                      {retrainMutation.isPending ? 'Retraining…' : 'Retrain'}
+                    </button>
                   </div>
                 </div>
+                {retrainMutation.isError && (
+                  <p className="text-xs text-critical mt-2">
+                    Retrain failed: {(retrainMutation.error as Error)?.message ?? 'Unauthorized or error'}
+                  </p>
+                )}
               </div>
 
               {/* Forecast chart */}

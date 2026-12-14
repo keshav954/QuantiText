@@ -204,3 +204,109 @@ def test_validate_production_settings_rejects_insecure_keys():
     strong_key = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
     with patch.object(settings, "DEBUG", False), patch.object(settings, "SECRET_KEY", strong_key):
         validate_production_settings()  # should not raise
+
+
+@pytest.mark.asyncio
+async def test_me_includes_org_metadata(async_client):
+    """GET /auth/me includes org_name and org_slug when org exists."""
+    from app.api.deps import get_current_user
+    from tests.conftest import _test_app
+
+    fake_user = _make_fake_user()
+    fake_org = MagicMock()
+    fake_org.name = "Apex Electronics Co."
+    fake_org.slug = "apex-electronics"
+
+    _test_app.dependency_overrides[get_current_user] = lambda: fake_user
+    try:
+        with patch("app.api.auth.auth_service") as mock_svc:
+            mock_svc.get_user_org = AsyncMock(return_value=fake_org)
+            response = await async_client.get(
+                "/api/v1/auth/me",
+                headers={"Authorization": "Bearer fake.token"},
+            )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["org_name"] == "Apex Electronics Co."
+        assert body["org_slug"] == "apex-electronics"
+    finally:
+        _test_app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.asyncio
+async def test_demo_companies_hidden_in_strict_prod(async_client):
+    """GET /auth/demo-companies returns [] when DEBUG=False and ALLOW_DEMO_ORG_SWITCHER=False."""
+    from app.core.config import settings
+
+    with (
+        patch.object(settings, "DEBUG", False),
+        patch.object(settings, "ALLOW_DEMO_ORG_SWITCHER", False),
+    ):
+        response = await async_client.get("/api/v1/auth/demo-companies")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+@pytest.mark.asyncio
+async def test_switch_company_blocked_in_strict_prod(async_client):
+    """POST /auth/switch-company must return 403 in strict production mode."""
+    from app.api.deps import get_current_user
+    from app.core.config import settings
+    from tests.conftest import _test_app
+
+    fake_user = _make_fake_user()
+    _test_app.dependency_overrides[get_current_user] = lambda: fake_user
+    try:
+        with (
+            patch.object(settings, "DEBUG", False),
+            patch.object(settings, "ALLOW_DEMO_ORG_SWITCHER", False),
+        ):
+            response = await async_client.post(
+                "/api/v1/auth/switch-company",
+                json={"org_id": str(uuid.uuid4())},
+                headers={"Authorization": "Bearer fake.token"},
+            )
+        assert response.status_code == 403
+    finally:
+        _test_app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.asyncio
+async def test_switch_company_success_in_debug(async_client):
+    """POST /auth/switch-company issues new JWT when debug/demo mode is enabled."""
+    from app.api.deps import get_current_user
+    from app.core.config import settings
+    from tests.conftest import _test_app
+
+    fake_user = _make_fake_user()
+    target_user = _make_fake_user()
+    target_org_id = uuid.uuid4()
+    target_user.org_id = target_org_id
+    target_user.email = "admin@apex.local"
+
+    _test_app.dependency_overrides[get_current_user] = lambda: fake_user
+    try:
+        with (
+            patch.object(settings, "DEBUG", True),
+            patch("app.api.auth.auth_service") as mock_svc,
+            patch("app.api.auth.log_audit", new_callable=AsyncMock),
+        ):
+            mock_svc.switch_company_token = AsyncMock(
+                return_value=(
+                    {
+                        "access_token": "switched.jwt.token",
+                        "token_type": "bearer",
+                        "expires_in": 3600,
+                    },
+                    target_user,
+                )
+            )
+            response = await async_client.post(
+                "/api/v1/auth/switch-company",
+                json={"org_id": str(target_org_id)},
+                headers={"Authorization": "Bearer fake.token"},
+            )
+        assert response.status_code == 200
+        assert response.json()["access_token"] == "switched.jwt.token"
+    finally:
+        _test_app.dependency_overrides.pop(get_current_user, None)

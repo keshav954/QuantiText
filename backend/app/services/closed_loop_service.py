@@ -123,7 +123,7 @@ async def diagnose_root_cause_empirical(
                 SELECT AVG(quantity_sold) AS avg_qty, AVG(revenue) AS avg_rev
                 FROM daily_sales
                 WHERE org_id = :org_id AND product_id = :product_id
-                  AND sale_date BETWEEN (:detected_date::date - INTERVAL '14 days') AND (:detected_date::date - INTERVAL '1 day')
+                  AND sale_date BETWEEN (CAST(:detected_date AS date) - INTERVAL '14 days') AND (CAST(:detected_date AS date) - INTERVAL '1 day')
             """),
             {"org_id": str(org_id), "product_id": str(product_id), "detected_date": d_date},
         )
@@ -159,7 +159,7 @@ async def diagnose_root_cause_empirical(
                             FROM daily_sales ds
                             JOIN products p ON p.id = ds.product_id
                             WHERE p.category_id = :category_id AND ds.org_id = :org_id
-                              AND ds.sale_date BETWEEN (:detected_date::date - INTERVAL '14 days') AND (:detected_date::date - INTERVAL '1 day')
+                              AND ds.sale_date BETWEEN (CAST(:detected_date AS date) - INTERVAL '14 days') AND (CAST(:detected_date AS date) - INTERVAL '1 day')
                             GROUP BY ds.sale_date
                         ) sub
                     """),
@@ -242,7 +242,7 @@ async def evaluate_forecast_impact(
     p_res = await db.execute(
         text("""
             SELECT p.id, p.sku, p.name, p.unit_price,
-                   i.stock_on_hand, i.reorder_point, i.safety_stock, i.lead_time_days
+                   i.stock_on_hand, i.reorder_point, i.lead_time_days
             FROM products p
             LEFT JOIN inventory i ON i.product_id = p.id AND i.org_id = :org_id
             WHERE p.id = :product_id AND p.org_id = :org_id
@@ -436,6 +436,11 @@ async def generate_recommendation_for_anomaly(
 
     # 2. Diagnose Root Cause
     details = anom.get("details") or {}
+    if isinstance(details, str):
+        try:
+            details = json.loads(details)
+        except Exception:
+            details = {}
     if "cause" in details and details["cause"]:
         root_cause = str(details["cause"])
     elif anom.get("detected_date") and db:
@@ -591,7 +596,7 @@ async def record_approval_outcome(
     """
     res = await db.execute(
         text("""
-            SELECT id, product_id, parameters, created_at
+            SELECT id, product_id, action_type, parameters, created_at
             FROM recommendations
             WHERE id = :id AND org_id = :org_id
         """),
@@ -810,7 +815,9 @@ async def evaluate_recommendation_outcomes(
                 {
                     "rec_id": str(r["id"]),
                     "status": outcome["status"],
-                    "actual_qty": outcome.get("actual_sales_qty"),
+                    "actual_qty": int(round(outcome["actual_sales_qty"]))
+                    if outcome.get("actual_sales_qty") is not None
+                    else None,
                     "actual_rev": outcome.get("actual_revenue"),
                     "variance": outcome.get("sales_variance"),
                     "variance_pct": outcome.get("variance_pct"),

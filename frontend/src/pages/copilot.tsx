@@ -30,6 +30,7 @@ import {
   Plus,
   ThumbsUp,
   ThumbsDown,
+  History,
 } from 'lucide-react'
 import { type QueryResult, sendFeedback } from '@/api/copilot'
 import { useAutoScroll } from '@/hooks/use-auto-scroll'
@@ -299,9 +300,10 @@ function MessageBubble({
 }
 
 export function CopilotPage() {
+  const [showHistory, setShowHistory] = useState(false)
   const {
-    messages, input, setInput, inputRef,
-    isPending, send: handleSend, handleKeyDown, newChat: handleNewChat,
+    messages, input, setInput, sessionId, sessions, inputRef,
+    isPending, send: handleSend, handleKeyDown, newChat: handleNewChat, loadSession,
   } = useCopilotChat()
 
   const messagesEndRef = useAutoScroll<HTMLDivElement>([messages])
@@ -319,15 +321,54 @@ export function CopilotPage() {
             Ask questions in plain English · NL2SQL · Read-only · No PII sent to LLM
           </p>
         </div>
-        <button
-          id="new-chat-btn"
-          onClick={handleNewChat}
-          className="flex items-center gap-2 px-4 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-sm font-medium transition-colors border border-border"
-        >
-          <Plus className="h-4 w-4" />
-          New Chat
-        </button>
+        <div className="flex items-center gap-2">
+          {sessions.length > 0 && (
+            <button
+              id="history-btn"
+              type="button"
+              onClick={() => setShowHistory((v) => !v)}
+              className="flex items-center gap-2 px-3 py-2 bg-card hover:bg-muted text-foreground rounded-xl text-sm font-medium transition-colors border border-border"
+            >
+              <History className="h-4 w-4" />
+              History ({sessions.length})
+            </button>
+          )}
+          <button
+            id="new-chat-btn"
+            onClick={handleNewChat}
+            className="flex items-center gap-2 px-4 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-sm font-medium transition-colors border border-border"
+          >
+            <Plus className="h-4 w-4" />
+            New Chat
+          </button>
+        </div>
       </div>
+
+      {showHistory && sessions.length > 0 && (
+        <div className="mb-3 rounded-xl border border-border bg-card p-3 max-h-48 overflow-y-auto shrink-0">
+          <p className="text-xs font-semibold text-muted-foreground mb-2">Recent Sessions</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {sessions.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => {
+                  loadSession(s.id)
+                  setShowHistory(false)
+                }}
+                className={`text-left px-3 py-2 rounded-lg text-xs border transition-colors ${
+                  sessionId === s.id
+                    ? 'border-primary/40 bg-primary/10 text-foreground'
+                    : 'border-border/50 hover:bg-muted text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <p className="font-medium truncate">{s.title || 'Untitled session'}</p>
+                <p className="text-[11px] opacity-70 mt-0.5">{s.message_count} messages</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Messages area */}
       <div className="flex-1 overflow-y-auto space-y-4 pr-2 min-h-0">
@@ -371,12 +412,13 @@ export function CopilotPage() {
                 <div className="shrink-0 w-8 h-8 bg-primary/20 rounded-xl flex items-center justify-center">
                   <Bot className="h-4 w-4 text-primary animate-pulse" />
                 </div>
-                <div className="bg-card border border-border rounded-2xl rounded-tl-sm px-4 py-3">
+                <div className="bg-card border border-border rounded-2xl rounded-tl-sm px-4 py-3 flex items-center gap-3">
                   <div className="flex gap-1 items-center h-5">
                     <span className="w-2 h-2 bg-primary/60 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
                     <span className="w-2 h-2 bg-primary/60 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
                     <span className="w-2 h-2 bg-primary/60 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                   </div>
+                  <span className="text-xs text-muted-foreground">Querying &amp; analyzing…</span>
                 </div>
               </div>
             )}

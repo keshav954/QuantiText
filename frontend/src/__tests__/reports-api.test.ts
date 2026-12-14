@@ -3,12 +3,17 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import type {
-  ReportOut,
-  ReportDetail,
-  ReportListResponse,
-  RecommendationOut,
-  RecommendationListResponse,
+import {
+  downloadPurchaseOrder,
+  downloadPurchaseOrderPdf,
+  downloadReportPdf,
+  downloadReportText,
+  useEvaluateOutcomes,
+  type ReportOut,
+  type ReportDetail,
+  type ReportListResponse,
+  type RecommendationOut,
+  type RecommendationListResponse,
 } from '@/api/reports'
 
 describe('Reports API Types', () => {
@@ -94,5 +99,13 @@ describe('Reports API Types', () => {
     }
     expect(response.pending_count).toBe(3)
     expect(response.total).toBe(15)
+  })
+
+  it('exports PDF and text download helpers and outcome evaluation hook', () => {
+    expect(typeof downloadPurchaseOrder).toBe('function')
+    expect(typeof downloadPurchaseOrderPdf).toBe('function')
+    expect(typeof downloadReportText).toBe('function')
+    expect(typeof downloadReportPdf).toBe('function')
+    expect(typeof useEvaluateOutcomes).toBe('function')
   })
 })

@@ -6,8 +6,14 @@
  */
 
 import { useState, useRef, useCallback } from 'react'
-import { useMutation } from '@tanstack/react-query'
-import { sendChatMessage, type ChatResponse, type QueryResult } from '@/api/copilot'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  fetchSessionMessages,
+  fetchSessions,
+  sendChatMessage,
+  type ChatResponse,
+  type QueryResult,
+} from '@/api/copilot'
 
 export interface Message {
   id: string
@@ -19,17 +25,37 @@ export interface Message {
   follow_up_suggestions?: string[]
 }
 
+function stripMetaComment(content: string): { clean: string; sql: string | null } {
+  const match = content.match(/\n*\s*<!--\s*meta:([\s\S]*?)\s*-->\s*$/)
+  if (!match) return { clean: content, sql: null }
+  let sql: string | null = null
+  try {
+    const parsed = JSON.parse(match[1])
+    if (typeof parsed.sql === 'string') sql = parsed.sql
+  } catch {
+    // ignore malformed meta comment
+  }
+  return { clean: content.slice(0, match.index).trimEnd(), sql }
+}
+
 export function useCopilotChat() {
+  const queryClient = useQueryClient()
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [sessionId, setSessionId] = useState<string | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  const sessionsQuery = useQuery({
+    queryKey: ['copilot-sessions'],
+    queryFn: () => fetchSessions(20),
+  })
 
   const chatMutation = useMutation({
     mutationFn: (question: string) =>
       sendChatMessage({ question, session_id: sessionId }),
     onSuccess: (data: ChatResponse) => {
       setSessionId(data.session_id)
+      queryClient.invalidateQueries({ queryKey: ['copilot-sessions'] })
       const assistantMsg: Message = {
         id: data.message_id || crypto.randomUUID(),
         role: 'assistant',
@@ -89,15 +115,35 @@ export function useCopilotChat() {
     inputRef.current?.focus()
   }, [])
 
+  const loadSession = useCallback(async (id: string) => {
+    const items = await fetchSessionMessages(id)
+    setSessionId(id)
+    setMessages(
+      items.map((m, idx) => {
+        const { clean, sql } =
+          m.role === 'assistant' ? stripMetaComment(m.content) : { clean: m.content, sql: null }
+        return {
+          id: `${id}-${idx}`,
+          role: m.role,
+          content: clean,
+          timestamp: m.timestamp ? new Date(m.timestamp) : new Date(),
+          sql,
+        }
+      }),
+    )
+  }, [])
+
   return {
     messages,
     input,
     setInput,
     sessionId,
+    sessions: sessionsQuery.data ?? [],
     inputRef,
     isPending: chatMutation.isPending,
     send,
     handleKeyDown,
     newChat,
+    loadSession,
   }
 }

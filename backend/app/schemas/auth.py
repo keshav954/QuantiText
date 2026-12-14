@@ -39,11 +39,29 @@ class UserRead(BaseModel):
 
     id: UUID
     org_id: UUID
+    org_name: str | None = None
+    org_slug: str | None = None
     email: str
     full_name: str
     role: str
     is_active: bool
     created_at: datetime
+
+
+class CompanyOption(BaseModel):
+    """Switchable organization summary exposed for demo/multi-company navigation."""
+
+    id: UUID
+    name: str
+    slug: str
+    source: str = "seeded"
+    admin_email: str | None = None
+
+
+class SwitchCompanyRequest(BaseModel):
+    """Request body to switch active organization (demo/debug mode only)."""
+
+    org_id: UUID
 
 
 class UserCreate(BaseModel):

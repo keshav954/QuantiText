@@ -81,6 +81,8 @@ async def run_detection(
         if aid:
             new_anomaly_count += 1
 
+    await db.commit()
+
     # Run closed-loop pipeline for severe anomalies (anomaly -> root cause -> forecast impact -> recommendation)
     recs_created = 0
     try:
@@ -89,6 +91,7 @@ async def run_detection(
         loop_res = await closed_loop_service.process_closed_loop_for_org(db, org_id=org_id)
         recs_created = loop_res.get("recommendations_created", 0)
     except Exception:
+        await db.rollback()
         log.warning("Closed loop recommendation processing skipped", exc_info=True)
 
     await db.commit()

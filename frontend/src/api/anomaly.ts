@@ -42,6 +42,7 @@ export interface AlertListResponse {
 export interface DetectionRunResult {
   new_anomalies: number
   new_alerts: number
+  recommendations_created?: number
   period_checked: string
 }
 

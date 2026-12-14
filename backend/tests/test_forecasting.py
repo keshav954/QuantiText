@@ -250,3 +250,39 @@ async def test_retrain_forecast_endpoint(async_client):
                 assert mock_audit.call_args[1]["action"] == "retrain_forecast"
     finally:
         _test_app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.asyncio
+async def test_forecasting_service_cache_hit_and_insufficient_data():
+    """forecasting_service.get_forecast returns cached data or insufficient_data cleanly."""
+    import json
+    from unittest.mock import MagicMock
+
+    from app.services.forecasting_service import get_forecast
+
+    org_id = uuid.uuid4()
+    prod_id = uuid.uuid4()
+
+    # 1. Cache hit
+    redis = AsyncMock()
+    cached_payload = {
+        "product_id": str(prod_id),
+        "model_name": "lightgbm",
+        "mape": 8.5,
+        "horizon_days": 7,
+        "forecasts": [],
+        "shap_features": {},
+        "from_cache": False,
+    }
+    redis.get = AsyncMock(return_value=json.dumps(cached_payload))
+    res = await get_forecast(AsyncMock(), redis, org_id=org_id, product_id=prod_id, horizon=7)
+    assert res["from_cache"] is True
+    assert res["mape"] == 8.5
+
+    # 2. Insufficient data (<30 days)
+    redis.get = AsyncMock(return_value=None)
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=MagicMock(fetchall=MagicMock(return_value=[])))
+    res_short = await get_forecast(db, redis, org_id=org_id, product_id=prod_id, horizon=7)
+    assert res_short["model_name"] == "insufficient_data"
+    assert res_short["forecasts"] == []

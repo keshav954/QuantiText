@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "QuantiText"
     DEBUG: bool = False
     API_PREFIX: str = "/api/v1"
+    ALLOW_DEMO_ORG_SWITCHER: bool = False
 
     # ── CORS (comma-separated origins) ───────────────────
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"

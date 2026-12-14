@@ -3,7 +3,7 @@
  */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api } from '@/api/client'
+import { api, API_BASE } from '@/api/client'
 
 // ── Types ────────────────────────────────────────────────
 
@@ -92,20 +92,58 @@ export function useDecideRecommendation() {
   })
 }
 
-export async function downloadPurchaseOrder(recommendationId: string): Promise<void> {
+async function downloadAuthorizedFile(path: string, filename: string): Promise<void> {
   const token = localStorage.getItem('quantitext-token')
-  const res = await fetch(`/api/v1/reports/recommendations/${recommendationId}/po`, {
+  const res = await fetch(`${API_BASE}${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
-  if (!res.ok) throw new Error('Failed to download purchase order')
-  const text = await res.text()
-  const blob = new Blob([text], { type: 'text/plain' })
+  if (!res.ok) throw new Error(`Failed to download ${filename}`)
+  const blob = await res.blob()
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `PO_${recommendationId.slice(0, 8)}.txt`
+  a.download = filename
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
+}
+
+export function downloadPurchaseOrder(recommendationId: string): Promise<void> {
+  return downloadAuthorizedFile(
+    `/reports/recommendations/${recommendationId}/po`,
+    `PO_${recommendationId.slice(0, 8)}.txt`,
+  )
+}
+
+export function downloadPurchaseOrderPdf(recommendationId: string): Promise<void> {
+  return downloadAuthorizedFile(
+    `/reports/recommendations/${recommendationId}/po.pdf`,
+    `PO_${recommendationId.slice(0, 8)}.pdf`,
+  )
+}
+
+export function downloadReportText(reportId: string): Promise<void> {
+  return downloadAuthorizedFile(
+    `/reports/${reportId}/export`,
+    `report_${reportId.slice(0, 8)}.txt`,
+  )
+}
+
+export function downloadReportPdf(reportId: string): Promise<void> {
+  return downloadAuthorizedFile(
+    `/reports/${reportId}/export.pdf`,
+    `report_${reportId.slice(0, 8)}.pdf`,
+  )
+}
+
+export function useEvaluateOutcomes() {
+  const qc = useQueryClient()
+  return useMutation<{ status: string; evaluated_count: number }, Error, boolean | undefined>({
+    mutationFn: (force = false) =>
+      api.post<{ status: string; evaluated_count: number }>(
+        `/reports/recommendations/evaluate-outcomes?force=${force}`,
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['recommendations'] }),
+  })
 }

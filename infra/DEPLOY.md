@@ -47,6 +47,28 @@ newgrp docker
 
 ## Deploying QuantiText
 
+### Option A: One-Command Beginner Deploy (Recommended)
+
+After cloning the repo into `/opt/quantitext`:
+
+```bash
+cd /opt/quantitext
+chmod +x deploy.sh infra/backup.sh
+./deploy.sh --seed
+```
+
+`deploy.sh` automatically:
+1. Creates `.env` from `.env.production.example` with randomly generated `SECRET_KEY`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, and `DB_READONLY_URL` credentials (if `.env` does not already exist).
+2. Builds and starts NGINX, Frontend, Backend, PostgreSQL, and Redis via `docker-compose.prod.yml`.
+3. Automatically runs `alembic upgrade head` and configures the `bi_readonly` login role via `backend/entrypoint.sh`.
+4. Waits for `/health` to pass and optionally seeds the synthetic demo dataset (`--seed`).
+
+> To enable Gemini cloud LLM later, add `GEMINI_API_KEY=...` in `/opt/quantitext/.env` and run `docker compose -f docker-compose.prod.yml restart backend`. Without an API key, QuantiText's offline fallback provider still works cleanly.
+
+---
+
+### Option B: Manual Step-by-Step Setup
+
 ### 1. Clone Repository & Setup Directory
 ```bash
 sudo mkdir -p /opt/quantitext

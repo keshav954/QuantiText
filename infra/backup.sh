@@ -7,8 +7,16 @@
 set -euo pipefail
 
 COMPOSE_FILE="${COMPOSE_FILE:-/opt/quantitext/docker-compose.prod.yml}"
+APP_DIR="$(dirname "$COMPOSE_FILE")"
 BACKUP_DIR="${BACKUP_DIR:-/opt/backups}"
 RETENTION_DAYS=7
+
+if [ -f "$APP_DIR/.env" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$APP_DIR/.env"
+  set +a
+fi
 
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 mkdir -p "$BACKUP_DIR"
