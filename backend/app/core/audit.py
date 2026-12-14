@@ -61,6 +61,18 @@ async def log_audit(
             },
         )
         await db.commit()
+
+        from app.services import excel_log_service
+
+        await excel_log_service.record_interaction(
+            action=action,
+            resource=resource,
+            resource_id=resource_id,
+            user_id=user_id,
+            org_id=org_id,
+            details=details,
+            ip_address=ip_address,
+        )
     except Exception:
         log.exception("Failed to write audit log entry: action=%s resource=%s", action, resource)
 

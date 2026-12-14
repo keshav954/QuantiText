@@ -71,6 +71,48 @@ async def create_user(
     return user
 
 
+async def create_org_and_admin_user(
+    db: AsyncSession,
+    *,
+    email: str,
+    password: str,
+    full_name: str,
+    company_name: str | None = None,
+) -> tuple[User, Org]:
+    """Create a new workspace organization and its admin user ID."""
+    import re
+
+    existing = await db.execute(select(User).where(User.email == email))
+    if existing.scalar_one_or_none():
+        raise ConflictError(f"Email '{email}' is already registered")
+
+    org_title = (company_name or "").strip() or f"{full_name.strip()} Workspace"
+    base_slug = re.sub(r"[^a-z0-9]+", "-", org_title.lower()).strip("-")[:60] or "org"
+    slug = f"{base_slug}-{uuid.uuid4().hex[:6]}"
+
+    org = Org(
+        id=uuid.uuid4(),
+        name=org_title,
+        slug=slug,
+        description="Self-registered organization workspace",
+        settings={"source": "self_signup"},
+    )
+    user = User(
+        id=uuid.uuid4(),
+        org_id=org.id,
+        email=email,
+        hashed_password=hash_password(password),
+        full_name=full_name,
+        role="admin",
+    )
+    db.add(org)
+    db.add(user)
+    await db.commit()
+    await db.refresh(org)
+    await db.refresh(user)
+    return user, org
+
+
 async def get_user_by_id(db: AsyncSession, user_id: uuid.UUID) -> User:
     """Fetch a user by ID. Raises NotFoundError if not found."""
     stmt = select(User).where(User.id == user_id)

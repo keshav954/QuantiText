@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { getToken, logout, switchCompany } from '@/api/auth'
+import { getToken, logout, signup, switchCompany } from '@/api/auth'
 
 // Mock localStorage
 const storage: Record<string, string> = {}
@@ -77,6 +77,34 @@ describe('API Client', () => {
         method: 'POST',
         body: JSON.stringify({ org_id: 'org-123' }),
       }),
+    )
+    vi.unstubAllGlobals()
+  })
+
+  it('signup posts payload to /auth/signup and stores access token', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        access_token: 'new-user-jwt',
+        token_type: 'bearer',
+        expires_in: 3600,
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await signup({
+      email: 'keshav@example.com',
+      password: 'password123',
+      full_name: 'Keshav',
+      company_name: 'Keshav Corp',
+    })
+
+    expect(res.access_token).toBe('new-user-jwt')
+    expect(storage['quantitext-token']).toBe('new-user-jwt')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/auth/signup',
+      expect.objectContaining({ method: 'POST' }),
     )
     vi.unstubAllGlobals()
   })

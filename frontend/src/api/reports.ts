@@ -137,6 +137,13 @@ export function downloadReportPdf(reportId: string): Promise<void> {
   )
 }
 
+export function downloadAllDomainsExcel(): Promise<void> {
+  return downloadAuthorizedFile(
+    '/reports/export/all-domains.xlsx',
+    'quantitext_all_domains.xlsx',
+  )
+}
+
 export function useEvaluateOutcomes() {
   const qc = useQueryClient()
   return useMutation<{ status: string; evaluated_count: number }, Error, boolean | undefined>({

@@ -24,6 +24,15 @@ class RegisterRequest(BaseModel):
     role: str = Field(default="viewer", pattern="^(admin|manager|analyst|viewer)$")
 
 
+class SignupRequest(BaseModel):
+    """Self-service user ID + workspace creation."""
+
+    email: str = Field(..., min_length=3, max_length=320)
+    password: str = Field(..., min_length=6, max_length=128)
+    full_name: str = Field(..., min_length=1, max_length=255)
+    company_name: str | None = Field(default=None, max_length=255)
+
+
 class TokenResponse(BaseModel):
     """JWT token response."""
 

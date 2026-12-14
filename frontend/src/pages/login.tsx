@@ -5,12 +5,15 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getDemoCompanies, login, type CompanyOption } from '@/api/auth'
+import { getDemoCompanies, login, signup, type CompanyOption } from '@/api/auth'
 import { cn } from '@/lib/utils'
 import { Eye, EyeOff, Loader2, Building2 } from 'lucide-react'
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const [mode, setMode] = useState<'login' | 'signup'>('login')
+  const [fullName, setFullName] = useState('')
+  const [companyName, setCompanyName] = useState('')
   const [email, setEmail] = useState('admin@demo.local')
   const [password, setPassword] = useState('admin123')
   const [showPassword, setShowPassword] = useState(false)
@@ -49,6 +52,24 @@ export function LoginPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    if (mode === 'signup') {
+      setError(null)
+      setLoading(true)
+      try {
+        await signup({
+          email,
+          password,
+          full_name: fullName.trim() || 'User',
+          company_name: companyName.trim() || undefined,
+        })
+        navigate('/dashboard', { replace: true })
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Account creation failed')
+      } finally {
+        setLoading(false)
+      }
+      return
+    }
     await signInWith(email, password)
   }
 
@@ -69,6 +90,42 @@ export function LoginPage() {
             </p>
           </div>
 
+          {/* Mode Switcher: Sign In vs Create ID */}
+          <div className="mb-5 grid grid-cols-2 rounded-[8px] border border-border bg-muted/60 p-1" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
+              onClick={() => {
+                setMode('login')
+                setError(null)
+              }}
+              className={cn(
+                'rounded-[6px] py-1.5 font-mono text-xs font-medium transition-colors focus-ring',
+                mode === 'login' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
+              onClick={() => {
+                setMode('signup')
+                setError(null)
+                setEmail('')
+                setPassword('')
+              }}
+              className={cn(
+                'rounded-[6px] py-1.5 font-mono text-xs font-medium transition-colors focus-ring',
+                mode === 'signup' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              Create ID
+            </button>
+          </div>
+
           {/* Error */}
           {error && (
             <div
@@ -81,6 +138,49 @@ export function LoginPage() {
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4" id="login-form">
+            {mode === 'signup' && (
+              <>
+                <div>
+                  <label
+                    htmlFor="full-name"
+                    className="editorial-micro-label text-muted-foreground block mb-1.5"
+                  >
+                    Full Name
+                  </label>
+                  <input
+                    id="full-name"
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className={cn(
+                      'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-mono text-sm text-foreground',
+                      'placeholder:text-muted-foreground focus-ring transition-colors focus:border-primary',
+                    )}
+                    placeholder="Keshav Sharma"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="company-name"
+                    className="editorial-micro-label text-muted-foreground block mb-1.5"
+                  >
+                    Company / Domain Workspace (Optional)
+                  </label>
+                  <input
+                    id="company-name"
+                    type="text"
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    className={cn(
+                      'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-mono text-sm text-foreground',
+                      'placeholder:text-muted-foreground focus-ring transition-colors focus:border-primary',
+                    )}
+                    placeholder="Acme Retail Ltd."
+                  />
+                </div>
+              </>
+            )}
             <div>
               <label
                 htmlFor="email"
@@ -149,8 +249,10 @@ export function LoginPage() {
               {loading ? (
                 <span className="flex items-center justify-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Signing in…
+                  {mode === 'signup' ? 'Creating ID…' : 'Signing in…'}
                 </span>
+              ) : mode === 'signup' ? (
+                'Create ID & Save to Excel'
               ) : (
                 'Sign In'
               )}

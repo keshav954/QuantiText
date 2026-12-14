@@ -26,6 +26,7 @@ import { getCompanies, getMe, logout, switchCompany, type CompanyOption } from '
 import { api } from '@/api/client'
 import type { KPISummary, RevenueTrendResponse, TopProductsResponse } from '@/api/kpi'
 import { fetchInventorySummary } from '@/api/inventory'
+import { downloadAllDomainsExcel } from '@/api/reports'
 import { useDateRange } from '@/store/date-range-context'
 import { useTheme } from '@/store/theme-context'
 import {
@@ -378,6 +379,19 @@ export function TopBar() {
                     role="menu"
                     className="absolute right-0 top-full z-50 mt-2 w-48 rounded-[14px] border border-border bg-popover p-1.5 text-popover-foreground shadow-2xl"
                   >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowExport(false)
+                        setExporting(true)
+                        downloadAllDomainsExcel().finally(() => setExporting(false))
+                      }}
+                      className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2 font-mono text-xs text-foreground hover:bg-muted focus-ring"
+                    >
+                      <Download className="h-3.5 w-3.5 text-primary" />
+                      Export Excel (.xlsx)
+                    </button>
                     <button
                       type="button"
                       role="menuitem"

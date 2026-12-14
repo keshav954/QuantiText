@@ -211,6 +211,39 @@ async def export_purchase_order(
     )
 
 
+@router.get(
+    "/export/all-domains.xlsx",
+    response_class=Response,
+    dependencies=[Depends(require_role("viewer"))],
+)
+async def export_all_domains_excel(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """
+    Export a multi-sheet Excel (.xlsx) workbook spanning all QuantiText domains
+    (Summary, Users_Auth, Organizations, Interactions_Log, KPI_Daily,
+    Products_Inventory, Forecasts, Anomalies_Alerts, Recommendations, AI_Chatbot).
+    """
+    from app.services import excel_log_service
+
+    xlsx_bytes = await excel_log_service.export_all_domains_workbook(db, org_id=current_user.org_id)
+    await log_audit(
+        db,
+        action="export_excel_all_domains",
+        resource="report",
+        org_id=current_user.org_id,
+        user_id=current_user.id,
+        ip_address=get_client_ip(request),
+    )
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="quantitext_all_domains.xlsx"'},
+    )
+
+
 # ── Report Detail & Export ───────────────────────────────────────────────────
 
 

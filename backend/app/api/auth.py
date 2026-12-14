@@ -15,11 +15,12 @@ from app.schemas.auth import (
     CompanyOption,
     LoginRequest,
     RegisterRequest,
+    SignupRequest,
     SwitchCompanyRequest,
     TokenResponse,
     UserRead,
 )
-from app.services import auth_service
+from app.services import auth_service, excel_log_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -75,6 +76,19 @@ async def register(
         role=body.role,
     )
 
+    org = await auth_service.get_user_org(db, current_user.org_id)
+    await excel_log_service.record_user_created(
+        user_id=user.id,
+        org_id=user.org_id,
+        org_name=org.name if org else "Organization",
+        org_slug=org.slug if org else "",
+        email=user.email,
+        full_name=user.full_name,
+        role=user.role,
+        source="admin_register",
+        created_at=user.created_at,
+    )
+
     # Audit log
     await log_audit(
         db,
@@ -88,6 +102,48 @@ async def register(
     )
 
     return UserRead.model_validate(user)
+
+
+@router.post("/signup", response_model=TokenResponse, status_code=201)
+async def signup(
+    body: SignupRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> TokenResponse:
+    """
+    Create a new user ID and organization workspace, log the ID + domain event
+    to the multi-domain Excel workbook, and return a JWT token.
+    """
+    user, org = await auth_service.create_org_and_admin_user(
+        db,
+        email=body.email,
+        password=body.password,
+        full_name=body.full_name,
+        company_name=body.company_name,
+    )
+    await excel_log_service.record_user_created(
+        user_id=user.id,
+        org_id=org.id,
+        org_name=org.name,
+        org_slug=org.slug,
+        email=user.email,
+        full_name=user.full_name,
+        role=user.role,
+        source="self_signup",
+        created_at=user.created_at,
+    )
+    await log_audit(
+        db,
+        action="create_id",
+        resource="user",
+        resource_id=str(user.id),
+        user_id=user.id,
+        org_id=org.id,
+        details={"email": user.email, "org_name": org.name, "role": user.role},
+        ip_address=get_client_ip(request),
+    )
+    token_data = auth_service.build_token_for_user(user)
+    return TokenResponse(**token_data)
 
 
 @router.get("/me", response_model=UserRead)

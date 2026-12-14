@@ -36,6 +36,19 @@ export async function login(email: string, password: string): Promise<TokenRespo
   return data
 }
 
+export interface SignupPayload {
+  email: string
+  password: string
+  full_name: string
+  company_name?: string
+}
+
+export async function signup(payload: SignupPayload): Promise<TokenResponse> {
+  const data = await api.post<TokenResponse>('/auth/signup', payload)
+  localStorage.setItem('quantitext-token', data.access_token)
+  return data
+}
+
 export async function getDemoCompanies(): Promise<CompanyOption[]> {
   return api.get<CompanyOption[]>('/auth/demo-companies')
 }
