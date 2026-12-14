@@ -1,0 +1,8 @@
+{
+  "include": ["backend", "data"],
+  "exclude": ["**/__pycache__", "**/.venv", "**/node_modules", "frontend/dist"],
+  "extraPaths": ["backend", "."],
+  "pythonVersion": "3.11",
+  "reportMissingImports": "warning",
+  "typeCheckingMode": "basic"
+}

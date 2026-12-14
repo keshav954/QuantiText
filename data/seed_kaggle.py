@@ -24,6 +24,7 @@ import json
 import logging
 import os
 import shutil
+import sys
 import time
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -39,6 +40,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+BACKEND_DIR = PROJECT_ROOT / "backend"
+if BACKEND_DIR.exists() and str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 KAGGLE_DIR = PROJECT_ROOT / "data" / "kaggle"
 KAGGLE_DATASET = "anirudhchauhan/retail-store-inventory-forecasting-dataset"
 CSV_NAME = "retail_store_inventory.csv"
@@ -351,8 +355,8 @@ async def train_kaggle_models_and_detect(org_id: uuid.UUID) -> list[dict]:
     from app.services.forecasting_service import get_forecast
 
     engine = create_async_engine(DATABASE_URL_ASYNC)
-    session_factory = async_sessionmaker(
-        engine, class_=AsyncSession, expire_on_commit=False
+    session_factory: async_sessionmaker[AsyncSession] = async_sessionmaker(
+        engine, expire_on_commit=False
     )
 
     results: list[dict] = []
