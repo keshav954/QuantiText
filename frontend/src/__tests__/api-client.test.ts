@@ -4,6 +4,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { getToken, logout, signup, switchCompany } from '@/api/auth'
+import { resolveApiBase } from '@/api/client'
 
 // Mock localStorage
 const storage: Record<string, string> = {}
@@ -107,5 +108,15 @@ describe('API Client', () => {
       expect.objectContaining({ method: 'POST' }),
     )
     vi.unstubAllGlobals()
+  })
+
+  it('resolveApiBase handles proxy path, full URL, and bare Render hostnames', () => {
+    expect(resolveApiBase(undefined)).toBe('/api/v1')
+    expect(resolveApiBase('')).toBe('/api/v1')
+    expect(resolveApiBase('/api/v1/')).toBe('/api/v1')
+    expect(resolveApiBase('https://api.example.com/api/v1/')).toBe('https://api.example.com/api/v1')
+    expect(resolveApiBase('quantitext-api.onrender.com')).toBe(
+      'https://quantitext-api.onrender.com/api/v1',
+    )
   })
 })

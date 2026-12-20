@@ -16,8 +16,26 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.execute("GRANT SELECT ON recommendations TO bi_readonly;")
+    op.execute("""
+        DO $$
+        BEGIN
+            GRANT SELECT ON recommendations TO bi_readonly;
+        EXCEPTION
+            WHEN insufficient_privilege OR undefined_object THEN
+                NULL;
+        END
+        $$;
+    """)
 
 
 def downgrade() -> None:
-    op.execute("REVOKE SELECT ON recommendations FROM bi_readonly;")
+    op.execute("""
+        DO $$
+        BEGIN
+            REVOKE SELECT ON recommendations FROM bi_readonly;
+        EXCEPTION
+            WHEN insufficient_privilege OR undefined_object THEN
+                NULL;
+        END
+        $$;
+    """)

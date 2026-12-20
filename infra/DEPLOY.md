@@ -193,3 +193,20 @@ docker compose -f docker-compose.prod.yml ps
 # View backend logs
 docker compose -f docker-compose.prod.yml logs backend --tail 50
 ```
+
+---
+
+## Deploying to Render (Blueprint)
+
+QuantiText includes a root [`Dockerfile`](../Dockerfile) and [`render.yaml`](../render.yaml) Blueprint:
+
+1. Push your branch to GitHub (`keshav954/QuantiText`).
+2. In the Render Dashboard, choose **New + -> Blueprint**, select the repository, and apply `render.yaml`.
+3. Render automatically provisions:
+   - `quantitext-db` (Managed PostgreSQL)
+   - `quantitext-redis` (Managed Key Value / Redis)
+   - `quantitext-api` (Docker Web Service using the root `Dockerfile` on `$PORT`, running Alembic migrations and optional synthetic seed on startup)
+   - `quantitext-web` (Static Site from `frontend/`, wired to `quantitext-api` via `VITE_API_URL`)
+4. *(Optional)* Add `GEMINI_API_KEY` in `quantitext-api` Environment variables if you want Gemini LLM instead of the offline fallback provider.
+
+> **Manual Docker Web Service note**: If you create a single Render Web Service manually instead of a Blueprint, Render builds the root `./Dockerfile` automatically (or set **Root Directory** to `backend` to build `backend/Dockerfile`) and attach Managed PostgreSQL (`DATABASE_URL`) and Key Value (`REDIS_URL`). Free instances have 512 MB RAM and sleep after 15 minutes of inactivity; upgrade `quantitext-api` for heavy ML training jobs.

@@ -5,9 +5,17 @@
  * Automatically injects JWT token from localStorage and centralizes typed errors.
  */
 
-const configuredBase = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '')
+export function resolveApiBase(rawBase?: string): string {
+  const cleaned = rawBase?.trim().replace(/\/+$/, '')
+  if (!cleaned) return '/api/v1'
+  if (cleaned.startsWith('/') || /^https?:\/\//i.test(cleaned)) {
+    return cleaned
+  }
+  const withScheme = `https://${cleaned}`
+  return withScheme.endsWith('/api/v1') ? withScheme : `${withScheme}/api/v1`
+}
 
-export const API_BASE = configuredBase || '/api/v1'
+export const API_BASE = resolveApiBase(import.meta.env.VITE_API_URL)
 export const API_ROOT = API_BASE.replace(/\/api\/v1$/, '')
 
 /** Build a WebSocket URL relative to VITE_API_URL or current origin. */

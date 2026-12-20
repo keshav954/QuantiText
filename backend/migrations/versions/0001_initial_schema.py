@@ -465,13 +465,14 @@ def upgrade() -> None:
             IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'bi_readonly') THEN
                 CREATE ROLE bi_readonly NOLOGIN;
             END IF;
+            GRANT USAGE ON SCHEMA public TO bi_readonly;
+            GRANT SELECT ON v_kpi_daily, v_sales_by_product, v_sales_by_region, v_inventory_status TO bi_readonly;
+        EXCEPTION
+            WHEN insufficient_privilege OR undefined_object THEN
+                NULL;
         END
         $$;
     """)
-    op.execute("GRANT USAGE ON SCHEMA public TO bi_readonly;")
-    op.execute(
-        "GRANT SELECT ON v_kpi_daily, v_sales_by_product, v_sales_by_region, v_inventory_status TO bi_readonly;"
-    )
 
 
 def downgrade() -> None:
@@ -482,8 +483,17 @@ def downgrade() -> None:
     op.execute("DROP VIEW IF EXISTS v_kpi_daily;")
 
     # Revoke and drop role
-    op.execute("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM bi_readonly;")
-    op.execute("DROP ROLE IF EXISTS bi_readonly;")
+    op.execute("""
+        DO $$
+        BEGIN
+            REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM bi_readonly;
+            DROP ROLE IF EXISTS bi_readonly;
+        EXCEPTION
+            WHEN insufficient_privilege OR undefined_object THEN
+                NULL;
+        END
+        $$;
+    """)
 
     # Drop tables in reverse dependency order
     op.drop_table("audit_log")

@@ -1,0 +1,70 @@
+# Render Blueprint — deploys QuantiText (Frontend Static Site + FastAPI Docker API + PostgreSQL + Key Value/Redis)
+# Note: Free plan instances sleep after 15m inactivity and have 512 MB RAM.
+# Upgrade quantitext-api to starter/standard (2 GB+ RAM) for heavy ML retraining workloads.
+version: "1"
+
+services:
+  - type: web
+    name: quantitext-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: DEBUG
+        value: "false"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: SEED_ON_START
+        value: "true"
+      - key: RUN_MIGRATIONS
+        value: "true"
+      - key: MLFLOW_TRACKING_URI
+        value: "file:/tmp/mlruns"
+      - key: LLM_PROVIDER
+        value: "auto"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: quantitext-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: quantitext-redis
+          property: connectionString
+      - key: CORS_ORIGINS
+        value: "https://quantitext-web.onrender.com,http://localhost:5173"
+      - key: CORS_ORIGIN_REGEX
+        value: "^https://quantitext-web(-[a-z0-9]+)?\\.onrender\\.com$"
+
+  - type: web
+    name: quantitext-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: quantitext-api
+          property: host
+
+  - type: keyvalue
+    name: quantitext-redis
+    plan: free
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
+
+databases:
+  - name: quantitext-db
+    plan: free
+    databaseName: quantitext
+    user: quantitext

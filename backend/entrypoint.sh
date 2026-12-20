@@ -9,33 +9,36 @@ fi
 
 # Ensure bi_readonly role can log in when DB_READONLY_URL uses bi_readonly:<password>@
 python - <<'PY'
-import os
 from urllib.parse import urlparse
 from sqlalchemy import create_engine, text
+from app.core.config import settings
 
-ro_url = os.getenv("DB_READONLY_URL", "")
-sync_url = os.getenv("DATABASE_URL_SYNC", "")
+ro_url = settings.DB_READONLY_URL
+sync_url = settings.DATABASE_URL_SYNC
 if ro_url and sync_url:
     parsed = urlparse(ro_url.replace("+asyncpg", "").replace("+psycopg2", ""))
     if parsed.username == "bi_readonly" and parsed.password:
-        engine = create_engine(sync_url)
-        with engine.begin() as conn:
-            conn.execute(
-                text("ALTER ROLE bi_readonly WITH LOGIN PASSWORD :pwd"),
-                {"pwd": parsed.password},
-            )
-        engine.dispose()
-        print("[entrypoint] Configured bi_readonly login credentials.")
+        try:
+            engine = create_engine(sync_url)
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER ROLE bi_readonly WITH LOGIN PASSWORD :pwd"),
+                    {"pwd": parsed.password},
+                )
+            engine.dispose()
+            print("[entrypoint] Configured bi_readonly login credentials.")
+        except Exception as exc:
+            print(f"[entrypoint] Skipping bi_readonly role setup (using default read-only session): {exc}")
 PY
 
 # Optional one-time demo seed on empty database
-if [ "${SEED_ON_START:-false}" = "true" ] && [ -d /app/data ]; then
+if [ "${SEED_ON_START:-false}" = "true" ] && [ -f /app/data/seed.py ]; then
     python - <<'PY'
-import os
 import subprocess
 from sqlalchemy import create_engine, text
+from app.core.config import settings
 
-sync_url = os.getenv("DATABASE_URL_SYNC", "")
+sync_url = settings.DATABASE_URL_SYNC
 if sync_url:
     engine = create_engine(sync_url)
     with engine.connect() as conn:

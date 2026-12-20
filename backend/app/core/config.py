@@ -8,11 +8,37 @@ from __future__ import annotations
 import logging
 import sys
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)
 
 _DEFAULT_SECRET = "change-this-to-a-random-64-char-string"
+
+
+_DEFAULT_DB_URL = "postgresql+asyncpg://quantitext:changeme_dev_only@postgres:5432/quantitext"
+_DEFAULT_DB_URL_SYNC = "postgresql+psycopg2://quantitext:changeme_dev_only@postgres:5432/quantitext"
+
+
+def _normalize_db_url(url: str, driver: str) -> str:
+    """Normalize Postgres scheme (including Render postgres://) to the target SQLAlchemy driver."""
+    stripped = url.strip()
+    if not stripped:
+        return stripped
+    for prefix in (
+        "postgresql+asyncpg://",
+        "postgresql+psycopg2://",
+        "postgresql://",
+        "postgres://",
+    ):
+        if stripped.startswith(prefix):
+            normalized = f"postgresql+{driver}://{stripped[len(prefix) :]}"
+            if driver == "asyncpg" and "sslmode=" in normalized:
+                normalized = normalized.replace("sslmode=", "ssl=")
+            elif driver == "psycopg2" and "ssl=" in normalized and "sslmode=" not in normalized:
+                normalized = normalized.replace("ssl=", "sslmode=")
+            return normalized
+    return stripped
 
 
 class Settings(BaseSettings):
@@ -36,15 +62,12 @@ class Settings(BaseSettings):
 
     # ── CORS (comma-separated origins) ───────────────────
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
+    CORS_ORIGIN_REGEX: str = ""
 
     # ── PostgreSQL ───────────────────────────────────────
-    DATABASE_URL: str = "postgresql+asyncpg://quantitext:changeme_dev_only@postgres:5432/quantitext"
-    DATABASE_URL_SYNC: str = (
-        "postgresql+psycopg2://quantitext:changeme_dev_only@postgres:5432/quantitext"
-    )
-    DB_READONLY_URL: str = (
-        "postgresql+asyncpg://quantitext:changeme_dev_only@postgres:5432/quantitext"
-    )
+    DATABASE_URL: str = _DEFAULT_DB_URL
+    DATABASE_URL_SYNC: str = _DEFAULT_DB_URL_SYNC
+    DB_READONLY_URL: str = _DEFAULT_DB_URL
 
     # ── Redis ────────────────────────────────────────────
     REDIS_URL: str = "redis://redis:6379/0"
@@ -75,10 +98,39 @@ class Settings(BaseSettings):
     # ── SQL Safety (seconds) ─────────────────────────────
     SQL_STATEMENT_TIMEOUT: int = 10
 
+    @model_validator(mode="after")
+    def _normalize_database_urls(self) -> Settings:
+        """Ensure Postgres URLs use the right driver and derive sync/readonly URLs when omitted."""
+        self.DATABASE_URL = _normalize_db_url(self.DATABASE_URL, "asyncpg")
+
+        if (
+            not self.DATABASE_URL_SYNC.strip() or self.DATABASE_URL_SYNC == _DEFAULT_DB_URL_SYNC
+        ) and self.DATABASE_URL != _DEFAULT_DB_URL:
+            self.DATABASE_URL_SYNC = _normalize_db_url(self.DATABASE_URL, "psycopg2")
+        else:
+            self.DATABASE_URL_SYNC = _normalize_db_url(self.DATABASE_URL_SYNC, "psycopg2")
+
+        if (
+            not self.DB_READONLY_URL.strip() or self.DB_READONLY_URL == _DEFAULT_DB_URL
+        ) and self.DATABASE_URL != _DEFAULT_DB_URL:
+            self.DB_READONLY_URL = self.DATABASE_URL
+        else:
+            self.DB_READONLY_URL = _normalize_db_url(self.DB_READONLY_URL, "asyncpg")
+
+        return self
+
     @property
     def cors_origin_list(self) -> list[str]:
-        """Parse comma-separated CORS_ORIGINS into a list."""
-        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        """Parse comma-separated CORS_ORIGINS into a list (normalizing bare hostnames to https://)."""
+        origins: list[str] = []
+        for raw in self.CORS_ORIGINS.split(","):
+            origin = raw.strip().rstrip("/")
+            if not origin:
+                continue
+            if origin != "*" and "://" not in origin:
+                origin = f"https://{origin}"
+            origins.append(origin)
+        return origins
 
 
 # Singleton — import this everywhere

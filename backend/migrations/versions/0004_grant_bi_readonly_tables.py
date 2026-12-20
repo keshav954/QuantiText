@@ -17,12 +17,26 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     # Grant read access to tables permitted in Copilot NL2SQL allowlist
-    op.execute(
-        "GRANT SELECT ON daily_sales, products, categories, forecasts, anomalies TO bi_readonly;"
-    )
+    op.execute("""
+        DO $$
+        BEGIN
+            GRANT SELECT ON daily_sales, products, categories, forecasts, anomalies TO bi_readonly;
+        EXCEPTION
+            WHEN insufficient_privilege OR undefined_object THEN
+                NULL;
+        END
+        $$;
+    """)
 
 
 def downgrade() -> None:
-    op.execute(
-        "REVOKE SELECT ON daily_sales, products, categories, forecasts, anomalies FROM bi_readonly;"
-    )
+    op.execute("""
+        DO $$
+        BEGIN
+            REVOKE SELECT ON daily_sales, products, categories, forecasts, anomalies FROM bi_readonly;
+        EXCEPTION
+            WHEN insufficient_privilege OR undefined_object THEN
+                NULL;
+        END
+        $$;
+    """)

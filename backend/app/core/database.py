@@ -20,10 +20,13 @@ engine = create_async_engine(
 # Read-only engine for NL2SQL (separate pool, enforced by DB role with statement timeout)
 readonly_connect_args = {}
 if "postgresql" in settings.DB_READONLY_URL:
-    # 5-second query timeout to prevent expensive or runaway queries
+    # 5-second query timeout + DB-enforced read-only transaction for NL2SQL
     readonly_connect_args = {
         "command_timeout": 5.0,
-        "server_settings": {"statement_timeout": "5000"},
+        "server_settings": {
+            "statement_timeout": "5000",
+            "default_transaction_read_only": "on",
+        },
     }
 
 readonly_engine = create_async_engine(

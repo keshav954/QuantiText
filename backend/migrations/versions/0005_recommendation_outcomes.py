@@ -65,9 +65,27 @@ def upgrade() -> None:
     )
 
     # Grant read access to the BI readonly role
-    op.execute("GRANT SELECT ON recommendation_outcomes TO bi_readonly;")
+    op.execute("""
+        DO $$
+        BEGIN
+            GRANT SELECT ON recommendation_outcomes TO bi_readonly;
+        EXCEPTION
+            WHEN insufficient_privilege OR undefined_object THEN
+                NULL;
+        END
+        $$;
+    """)
 
 
 def downgrade() -> None:
-    op.execute("REVOKE SELECT ON recommendation_outcomes FROM bi_readonly;")
+    op.execute("""
+        DO $$
+        BEGIN
+            REVOKE SELECT ON recommendation_outcomes FROM bi_readonly;
+        EXCEPTION
+            WHEN insufficient_privilege OR undefined_object THEN
+                NULL;
+        END
+        $$;
+    """)
     op.drop_table("recommendation_outcomes")

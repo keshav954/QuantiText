@@ -37,13 +37,23 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 CACHE_FILE = DATA_DIR / "online_retail_ii.parquet"
 
-# We read DATABASE_URL_SYNC from env (or fallback for local dev)
+# We read DATABASE_URL_SYNC (or derive from DATABASE_URL) from env, with local fallback
 import os
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL_SYNC",
-    "postgresql+psycopg2://quantitext:changeme_dev_only@localhost:5432/quantitext",
-)
+
+def _resolve_sync_db_url() -> str:
+    raw = (
+        os.getenv("DATABASE_URL_SYNC")
+        or os.getenv("DATABASE_URL")
+        or "postgresql+psycopg2://quantitext:changeme_dev_only@localhost:5432/quantitext"
+    ).strip()
+    for prefix in ("postgres://", "postgresql://", "postgresql+asyncpg://"):
+        if raw.startswith(prefix):
+            return "postgresql+psycopg2://" + raw[len(prefix) :]
+    return raw
+
+
+DATABASE_URL = _resolve_sync_db_url()
 
 # Deterministic UUIDs from strings (for idempotent seeding)
 NAMESPACE = uuid.UUID("a1b2c3d4-e5f6-7890-abcd-ef1234567890")

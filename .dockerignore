@@ -4,7 +4,9 @@
 README.md
 docs/
 .pytest_cache/
+backend/.pytest_cache/
 .ruff_cache/
+backend/.ruff_cache/
 node_modules/
 dist/
 __pycache__/
@@ -15,5 +17,13 @@ __pycache__/
 !.env.production.example
 mlruns/
 backend/ml/saved_models/*.pkl
+backend/data/
+data/uploads/*
+data/reports/*
+!data/uploads/.gitkeep
+!data/reports/.gitkeep
 frontend/dist/
 frontend/node_modules/
+*.pdf
+*.txt
+!backend/requirements*.txt
