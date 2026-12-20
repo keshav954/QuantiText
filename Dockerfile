@@ -1,8 +1,20 @@
-# Root Dockerfile for single-build PaaS hosts (e.g. Render, Railway) and `docker build .`
-# Builds the FastAPI backend + includes ./data for optional SEED_ON_START=true seeding.
-# Docker Compose continues using ./backend/Dockerfile and ./frontend/Dockerfile.
+# Root Dockerfile for single-container PaaS hosts (Render, Railway, etc.) and `docker build .`
+# Builds BOTH the React frontend (served at /) and the FastAPI backend (/api/v1, /health)
+# plus ./data for optional SEED_ON_START=true seeding.
+# Docker Compose continues using ./backend/Dockerfile and ./frontend/Dockerfile separately.
 
-# ── Stage 1: Build dependencies ────────────────────────────────────────────────
+# ── Stage 1: Build React frontend static bundle ──────────────────────────────
+FROM node:20-alpine AS frontend-builder
+
+WORKDIR /frontend
+
+COPY frontend/package.json frontend/package-lock.json* ./
+RUN npm ci || npm install
+
+COPY frontend/ .
+RUN npm run build
+
+# ── Stage 2: Build Python backend dependencies ───────────────────────────────
 FROM python:3.11-slim AS builder
 
 ARG INSTALL_DEV=false
@@ -24,7 +36,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
         pip install --no-cache-dir --prefix=/install ".[ml,llm]"; \
     fi
 
-# ── Stage 2: Production runtime ───────────────────────────────────────────────
+# ── Stage 3: Production runtime ──────────────────────────────────────────────
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -40,12 +52,13 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/* && \
     useradd --create-home --shell /bin/bash appuser
 
-# Copy installed packages from builder
+# Copy installed Python packages from builder
 COPY --from=builder /install /install
 
-# Copy backend source code and dataset/seed scripts
+# Copy backend source code, dataset/seed scripts, and built frontend SPA
 COPY --chown=appuser:appuser backend/ .
 COPY --chown=appuser:appuser data/ ./data/
+COPY --chown=appuser:appuser --from=frontend-builder /frontend/dist ./static/
 
 # Ensure runtime writable directories exist and entrypoint is executable
 RUN mkdir -p /app/data/uploads /app/data/reports /app/ml/saved_models && \

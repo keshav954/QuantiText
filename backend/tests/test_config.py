@@ -1,8 +1,12 @@
 """
-Tests for application Settings DB URL and CORS normalization.
+Tests for application Settings DB URL/CORS normalization and SPA static mounting.
 """
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
 from app.core.config import Settings
+from app.main import mount_spa_static
 
 
 def _clear_db_env(monkeypatch) -> None:
@@ -55,3 +59,26 @@ def test_cors_origin_list_normalizes_bare_host(monkeypatch):
         "https://quantitext-web.onrender.com",
         "http://localhost:5173",
     ]
+
+
+def test_mount_spa_static_serves_spa_without_hijacking_api(tmp_path):
+    """SPA fallback should serve index.html for client routes while returning 404 for unknown API routes."""
+    (tmp_path / "index.html").write_text("<html><body>QuantiText SPA</body></html>")
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (assets / "app.js").write_text("console.log('ok');")
+
+    test_app = FastAPI()
+
+    @test_app.get("/health")
+    def health():
+        return {"status": "healthy"}
+
+    mount_spa_static(test_app, tmp_path)
+    client = TestClient(test_app)
+
+    assert client.get("/health").json() == {"status": "healthy"}
+    assert "QuantiText SPA" in client.get("/").text
+    assert "QuantiText SPA" in client.get("/dashboard").text
+    assert "console.log('ok')" in client.get("/assets/app.js").text
+    assert client.get("/api/v1/does-not-exist").status_code == 404

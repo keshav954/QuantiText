@@ -7,9 +7,12 @@ This is the single entry point — uvicorn loads `app.main:app`.
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings, validate_production_settings
 from app.core.exceptions import register_exception_handlers
@@ -93,7 +96,35 @@ def create_app() -> FastAPI:
     app.include_router(report_router, prefix=settings.API_PREFIX)
     app.include_router(admin_router, prefix=settings.API_PREFIX)
 
+    # ── Optional Single-Container SPA Static Serving (Render/PaaS) ──
+    static_dir = Path(__file__).resolve().parent.parent / "static"
+    mount_spa_static(app, static_dir)
+
     return app
+
+
+def mount_spa_static(app: FastAPI, static_dir: Path) -> None:
+    """Serve built frontend SPA from static_dir when bundled (single-container builds only)."""
+    index_file = static_dir / "index.html"
+    if not index_file.is_file():
+        return
+
+    assets_dir = static_dir / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+    api_prefix_stripped = settings.API_PREFIX.lstrip("/")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str) -> FileResponse:
+        if full_path.startswith(f"{api_prefix_stripped}/") or full_path == api_prefix_stripped:
+            raise HTTPException(status_code=404, detail="Not Found")
+
+        candidate = (static_dir / full_path).resolve()
+        if full_path and candidate.is_file() and static_dir.resolve() in candidate.parents:
+            return FileResponse(candidate)
+
+        return FileResponse(index_file)
 
 
 # The app instance uvicorn loads

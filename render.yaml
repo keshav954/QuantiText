@@ -1,11 +1,11 @@
-# Render Blueprint — deploys QuantiText (Frontend Static Site + FastAPI Docker API + PostgreSQL + Key Value/Redis)
+# Render Blueprint — deploys QuantiText (Unified React UI + FastAPI API, PostgreSQL, Key Value/Redis)
 # Note: Free plan instances sleep after 15m inactivity and have 512 MB RAM.
-# Upgrade quantitext-api to starter/standard (2 GB+ RAM) for heavy ML retraining workloads.
+# Upgrade quantitext-app to starter/standard (2 GB+ RAM) for heavy ML retraining workloads.
 version: "1"
 
 services:
   - type: web
-    name: quantitext-api
+    name: quantitext-app
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
@@ -35,27 +35,6 @@ services:
           type: keyvalue
           name: quantitext-redis
           property: connectionString
-      - key: CORS_ORIGINS
-        value: "https://quantitext-web.onrender.com,http://localhost:5173"
-      - key: CORS_ORIGIN_REGEX
-        value: "^https://quantitext-web(-[a-z0-9]+)?\\.onrender\\.com$"
-
-  - type: web
-    name: quantitext-web
-    runtime: static
-    rootDir: frontend
-    buildCommand: npm install && npm run build
-    staticPublishPath: ./dist
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    envVars:
-      - key: VITE_API_URL
-        fromService:
-          type: web
-          name: quantitext-api
-          property: host
 
   - type: keyvalue
     name: quantitext-redis

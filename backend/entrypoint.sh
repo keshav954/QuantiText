@@ -1,6 +1,36 @@
 #!/bin/sh
 set -eu
 
+# Wait briefly for PostgreSQL to become ready (handles first-boot race on Render/Docker Compose)
+python - <<'PY'
+import sys
+import time
+from urllib.parse import urlparse
+from sqlalchemy import create_engine, text
+from app.core.config import settings
+
+sync_url = settings.DATABASE_URL_SYNC
+parsed = urlparse(sync_url.replace("+psycopg2", ""))
+host = parsed.hostname or "unknown"
+
+for attempt in range(1, 16):
+    try:
+        engine = create_engine(sync_url)
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        engine.dispose()
+        sys.exit(0)
+    except Exception as exc:
+        if attempt == 1:
+            print(f"[entrypoint] Waiting for PostgreSQL at {host}:{parsed.port or 5432}...")
+        if attempt == 15:
+            print(f"[entrypoint] ERROR: Could not connect to PostgreSQL ({host}): {exc}")
+            if host == "postgres":
+                print("[entrypoint] Hint: DATABASE_URL is not set; attach PostgreSQL or set DATABASE_URL.")
+            sys.exit(1)
+        time.sleep(2)
+PY
+
 # Run database migrations automatically unless disabled
 if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
     echo "[entrypoint] Running Alembic migrations..."
