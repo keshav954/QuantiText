@@ -44,7 +44,7 @@ function AppShell() {
           </div>
         </main>
         <footer className="mx-auto w-full max-w-[1200px] px-4 py-4 md:px-6 border-t border-border/70 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground">
-          <span>QuantiText · Read-only NL2SQL · Closed-Loop Decision Intelligence</span>
+          <span>QuantiText</span>
           <span>Inventory, lead-time, and cost figures are SYNTHETIC unless uploaded via Admin.</span>
         </footer>
       </div>

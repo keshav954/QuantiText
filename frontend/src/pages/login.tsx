@@ -132,9 +132,8 @@ export function LoginPage() {
                     onChange={(e) => setFullName(e.target.value)}
                     className={cn(
                       'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-mono text-sm text-foreground',
-                      'placeholder:text-muted-foreground focus-ring transition-colors focus:border-primary',
+                      'focus-ring transition-colors focus:border-primary',
                     )}
-                    placeholder="Your name"
                   />
                 </div>
                 <div>
@@ -151,9 +150,8 @@ export function LoginPage() {
                     onChange={(e) => setCompanyName(e.target.value)}
                     className={cn(
                       'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-mono text-sm text-foreground',
-                      'placeholder:text-muted-foreground focus-ring transition-colors focus:border-primary',
+                      'focus-ring transition-colors focus:border-primary',
                     )}
-                    placeholder="Company name"
                   />
                 </div>
               </>
@@ -174,10 +172,8 @@ export function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 className={cn(
                   'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-mono text-sm text-foreground',
-                  'placeholder:text-muted-foreground focus-ring transition-colors',
-                  'focus:border-primary',
+                  'focus-ring transition-colors focus:border-primary',
                 )}
-                placeholder="you@example.com"
               />
             </div>
 
@@ -198,10 +194,8 @@ export function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   className={cn(
                     'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-mono text-sm text-foreground pr-10',
-                    'placeholder:text-muted-foreground focus-ring transition-colors',
-                    'focus:border-primary',
+                    'focus-ring transition-colors focus:border-primary',
                   )}
-                  placeholder="••••••••"
                 />
                 <button
                   type="button"
