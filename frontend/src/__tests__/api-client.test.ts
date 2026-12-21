@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { getToken, logout, signup, switchCompany } from '@/api/auth'
+import { getToken, logout, signup, switchCompany, trackVisit } from '@/api/auth'
 import { resolveApiBase } from '@/api/client'
 
 // Mock localStorage
@@ -118,5 +118,22 @@ describe('API Client', () => {
     expect(resolveApiBase('quantitext-api.onrender.com')).toBe(
       'https://quantitext-api.onrender.com/api/v1',
     )
+  })
+
+  it('trackVisit sends page_path to /auth/visit without throwing on failure', async () => {
+    storage['quantitext-token'] = 'visitor-jwt'
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 202 })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await trackVisit('/dashboard')
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/auth/visit',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer visitor-jwt' }),
+      }),
+    )
+    vi.unstubAllGlobals()
   })
 })

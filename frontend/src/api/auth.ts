@@ -2,7 +2,7 @@
  * Auth API — login, logout, and /me hooks.
  */
 
-import { api } from '@/api/client'
+import { api, API_BASE } from '@/api/client'
 
 export interface TokenResponse {
   access_token: string
@@ -74,4 +74,25 @@ export async function getMe(): Promise<UserMe> {
 
 export function getToken(): string | null {
   return localStorage.getItem('quantitext-token')
+}
+
+export async function trackVisit(pagePath: string): Promise<void> {
+  try {
+    const token = getToken()
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`
+    }
+    await fetch(`${API_BASE}/auth/visit`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        page_path: pagePath || '/',
+        referrer: typeof document !== 'undefined' ? document.referrer || null : null,
+      }),
+      keepalive: true,
+    })
+  } catch {
+    // Visit analytics must never interrupt navigation
+  }
 }

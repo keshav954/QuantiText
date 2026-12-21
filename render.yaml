@@ -17,6 +17,8 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: SEED_ON_START
+        value: "false"
+      - key: REMOVE_DEMO_DATA
         value: "true"
       - key: RUN_MIGRATIONS
         value: "true"

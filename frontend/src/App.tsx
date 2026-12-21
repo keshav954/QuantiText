@@ -2,7 +2,8 @@
  * App root — auth guard + editorial 1200px layout shell + router.
  */
 
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { DateRangeProvider } from '@/store/date-range-context'
 import { TopBar } from '@/components/layout/top-bar'
 import { Dashboard } from '@/pages/dashboard'
@@ -13,7 +14,7 @@ import { AlertsPage } from '@/pages/alerts'
 import { CopilotPage } from '@/pages/copilot'
 import { ReportsPage } from '@/pages/reports'
 import { AdminPage } from '@/pages/admin'
-import { getToken } from '@/api/auth'
+import { getToken, trackVisit } from '@/api/auth'
 
 /** Redirects to /login if no JWT token is stored. */
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -44,25 +45,43 @@ function AppShell() {
         </main>
         <footer className="mx-auto w-full max-w-[1200px] px-4 py-4 md:px-6 border-t border-border/70 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground">
           <span>QuantiText · Read-only NL2SQL · Closed-Loop Decision Intelligence</span>
-          <span>Inventory, lead-time, and seeded figures are SYNTHETIC unless uploaded via Admin.</span>
+          <span>Inventory, lead-time, and cost figures are SYNTHETIC unless uploaded via Admin.</span>
         </footer>
       </div>
     </DateRangeProvider>
   )
 }
 
+function VisitTracker() {
+  const location = useLocation()
+  const lastTrackedRef = useRef<string>('')
+
+  useEffect(() => {
+    const tokenKey = getToken() ? 'auth' : 'anon'
+    const visitKey = `${tokenKey}:${location.pathname}`
+    if (lastTrackedRef.current === visitKey) return
+    lastTrackedRef.current = visitKey
+    void trackVisit(location.pathname)
+  }, [location.pathname])
+
+  return null
+}
+
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route
-        path="/*"
-        element={
-          <RequireAuth>
-            <AppShell />
-          </RequireAuth>
-        }
-      />
-    </Routes>
+    <>
+      <VisitTracker />
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/*"
+          element={
+            <RequireAuth>
+              <AppShell />
+            </RequireAuth>
+          }
+        />
+      </Routes>
+    </>
   )
 }

@@ -64,6 +64,27 @@ async def get_current_user(
     return user
 
 
+async def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """Return the authenticated User if a valid Bearer token is present, else None."""
+    if not credentials:
+        return None
+    payload = decode_access_token(credentials.credentials)
+    if not payload or not payload.get("sub"):
+        return None
+    try:
+        uid = uuid.UUID(str(payload["sub"]))
+    except ValueError:
+        return None
+    from sqlalchemy import select
+
+    result = await db.execute(select(User).where(User.id == uid))
+    user = result.scalar_one_or_none()
+    return user if user and user.is_active else None
+
+
 def require_role(minimum_role: str):
     """
     Dependency factory — checks that the current user's role meets or exceeds

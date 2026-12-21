@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class LoginRequest(BaseModel):
     """Credentials for login."""
 
-    email: str = Field(..., min_length=3, max_length=320, examples=["admin@demo.local"])
+    email: str = Field(..., min_length=3, max_length=320, examples=["user@example.com"])
     password: str = Field(..., min_length=6, max_length=128)
 
 
@@ -88,3 +88,10 @@ class ChangePasswordRequest(BaseModel):
 
     current_password: str = Field(..., min_length=6, max_length=128)
     new_password: str = Field(..., min_length=8, max_length=128)
+
+
+class VisitTrackRequest(BaseModel):
+    """Lightweight page visit payload (never includes passwords or secrets)."""
+
+    page_path: str = Field(..., min_length=1, max_length=255)
+    referrer: str | None = Field(default=None, max_length=500)

@@ -17,6 +17,7 @@ Concurrency & test safety:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -46,6 +47,18 @@ DOMAIN_HEADERS: dict[str, list[str]] = {
         "role",
         "source",
         "created_at_utc",
+    ],
+    "Customer_Visits": [
+        "timestamp_utc",
+        "event_type",
+        "user_id",
+        "email",
+        "full_name",
+        "company_name",
+        "role",
+        "page_path",
+        "ip_address",
+        "user_agent",
     ],
     "Organizations": ["org_id", "name", "slug", "source", "created_at_utc"],
     "Interactions_Log": [
@@ -121,6 +134,10 @@ DOMAIN_HEADERS: dict[str, list[str]] = {
 
 _DOMAIN_DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "Users_Auth": ("Created user IDs & role assignments (no passwords)", "Live app"),
+    "Customer_Visits": (
+        "Visitors, logins & signups who accessed the app (no passwords)",
+        "Live app",
+    ),
     "Organizations": ("Tenant company workspaces & ingestion source", "Live app"),
     "Interactions_Log": ("Audit trail of all user interactions across domains", "Live app"),
     "KPI_Daily": ("Daily revenue, order volume, AOV, unique customers", "Aggregated"),
@@ -189,6 +206,29 @@ def _open_or_create_workbook(path: Path) -> Workbook:
     return wb
 
 
+_SENSITIVE_KEYS = frozenset(
+    {
+        "password",
+        "password_hash",
+        "current_password",
+        "new_password",
+        "secret",
+        "token",
+        "access_token",
+        "api_key",
+    }
+)
+
+
+def _sanitize_details(details: dict | None) -> dict | None:
+    """Strip any password/secret/token keys before persisting details to Excel."""
+    if not details:
+        return details
+    return {
+        k: ("[REDACTED]" if str(k).lower() in _SENSITIVE_KEYS else v) for k, v in details.items()
+    }
+
+
 def _cell_safe(val: Any) -> Any:
     if val is None:
         return ""
@@ -237,7 +277,8 @@ def _append_interaction_sync(
     ip_address: str | None,
 ) -> None:
     wb = _open_or_create_workbook(path)
-    details_str = json.dumps(details, default=str) if details else ""
+    safe_details = _sanitize_details(details)
+    details_str = json.dumps(safe_details, default=str) if safe_details else ""
     wb["Interactions_Log"].append(
         [
             timestamp_iso,
@@ -251,19 +292,52 @@ def _append_interaction_sync(
         ]
     )
 
-    if domain == "copilot" and details:
+    if domain == "copilot" and safe_details:
         wb["AI_Chatbot"].append(
             [
                 timestamp_iso,
                 org_id or "",
                 user_id or "",
                 resource_id or "",
-                str(details.get("question", "")),
-                str(bool(details.get("has_sql", False))),
-                details.get("row_count", 0),
+                str(safe_details.get("question", "")),
+                str(bool(safe_details.get("has_sql", False))),
+                safe_details.get("row_count", 0),
             ]
         )
 
+    _refresh_summary_sheet(wb)
+    wb.save(path)
+
+
+def _append_visit_sync(
+    path: Path,
+    *,
+    timestamp_iso: str,
+    event_type: str,
+    user_id: str | None,
+    email: str | None,
+    full_name: str | None,
+    company_name: str | None,
+    role: str | None,
+    page_path: str | None,
+    ip_address: str | None,
+    user_agent: str | None,
+) -> None:
+    wb = _open_or_create_workbook(path)
+    wb["Customer_Visits"].append(
+        [
+            timestamp_iso,
+            event_type,
+            user_id or "",
+            email or "",
+            full_name or "",
+            company_name or "",
+            role or "visitor",
+            page_path or "/",
+            ip_address or "",
+            (user_agent or "")[:300],
+        ]
+    )
     _refresh_summary_sheet(wb)
     wb.save(path)
 
@@ -348,50 +422,161 @@ async def record_interaction(
         return None
 
 
+async def record_customer_visit(
+    *,
+    event_type: str,
+    user_id: uuid.UUID | None = None,
+    email: str | None = None,
+    full_name: str | None = None,
+    company_name: str | None = None,
+    role: str | None = None,
+    page_path: str | None = "/",
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+    workbook_path: Path | None = None,
+) -> Path | None:
+    """Append customer/visitor details (never passwords) to Customer_Visits sheet."""
+    if _is_pytest_without_explicit_path(workbook_path):
+        return None
+    target = workbook_path or resolve_default_workbook_path()
+    ts = datetime.now(UTC).isoformat()
+    try:
+        async with _EXCEL_LOCK:
+            await asyncio.to_thread(
+                _append_visit_sync,
+                target,
+                timestamp_iso=ts,
+                event_type=event_type,
+                user_id=str(user_id) if user_id else None,
+                email=email,
+                full_name=full_name,
+                company_name=company_name,
+                role=role,
+                page_path=page_path,
+                ip_address=ip_address,
+                user_agent=user_agent,
+            )
+        return target
+    except Exception:
+        log.warning(
+            "Failed to append customer visit (%s) to Excel workbook", event_type, exc_info=True
+        )
+        return None
+
+
 async def export_all_domains_workbook(
     db: AsyncSession,
     *,
     org_id: uuid.UUID,
+    include_all_visitors: bool = False,
     workbook_path: Path | None = None,
 ) -> bytes:
     """
     Build a complete multi-sheet Excel (.xlsx) workbook populated with live DB rows
-    across all QuantiText domains for the current org, save it cleanly, and return bytes.
+    across all QuantiText domains and return .xlsx bytes for client download.
+    When include_all_visitors=True (site owner), includes all registered users,
+    workspaces, visits, and interactions across the application (never passwords).
+    Never overwrites the live activity workbook on disk.
     """
     org_str = str(org_id)
 
-    org_rows = (
-        await db.execute(
-            text("SELECT id, name, slug, settings, created_at FROM orgs WHERE id = :org_id"),
-            {"org_id": org_str},
-        )
-    ).fetchall()
+    if include_all_visitors:
+        org_rows = (
+            await db.execute(
+                text(
+                    "SELECT id, name, slug, settings, created_at FROM orgs ORDER BY created_at DESC"
+                )
+            )
+        ).fetchall()
 
-    user_rows = (
-        await db.execute(
-            text("""
-                SELECT u.id, u.org_id, o.name AS org_name, u.email, u.full_name, u.role, u.created_at
-                FROM users u
-                JOIN orgs o ON o.id = u.org_id
-                WHERE u.org_id = :org_id
-                ORDER BY u.created_at DESC
-            """),
-            {"org_id": org_str},
-        )
-    ).fetchall()
+        user_rows = (
+            await db.execute(
+                text("""
+                    SELECT u.id, u.org_id, o.name AS org_name, u.email, u.full_name, u.role, u.created_at
+                    FROM users u
+                    JOIN orgs o ON o.id = u.org_id
+                    ORDER BY u.created_at DESC
+                """)
+            )
+        ).fetchall()
 
-    audit_rows = (
-        await db.execute(
-            text("""
-                SELECT created_at, resource, action, user_id, org_id, resource_id, details, ip_address
-                FROM audit_log
-                WHERE org_id = :org_id
-                ORDER BY created_at DESC
-                LIMIT 500
-            """),
-            {"org_id": org_str},
-        )
-    ).fetchall()
+        visit_rows = (
+            await db.execute(
+                text("""
+                    SELECT al.created_at, al.action, al.user_id,
+                           u.email, u.full_name, o.name AS company_name, u.role,
+                           al.details, al.ip_address
+                    FROM audit_log al
+                    LEFT JOIN users u ON u.id = al.user_id
+                    LEFT JOIN orgs o ON o.id = COALESCE(al.org_id, u.org_id)
+                    WHERE al.action IN ('app_visit', 'login', 'create_id', 'register')
+                    ORDER BY al.created_at DESC
+                    LIMIT 1000
+                """)
+            )
+        ).fetchall()
+
+        audit_rows = (
+            await db.execute(
+                text("""
+                    SELECT created_at, resource, action, user_id, org_id, resource_id, details, ip_address
+                    FROM audit_log
+                    ORDER BY created_at DESC
+                    LIMIT 1000
+                """)
+            )
+        ).fetchall()
+    else:
+        org_rows = (
+            await db.execute(
+                text("SELECT id, name, slug, settings, created_at FROM orgs WHERE id = :org_id"),
+                {"org_id": org_str},
+            )
+        ).fetchall()
+
+        user_rows = (
+            await db.execute(
+                text("""
+                    SELECT u.id, u.org_id, o.name AS org_name, u.email, u.full_name, u.role, u.created_at
+                    FROM users u
+                    JOIN orgs o ON o.id = u.org_id
+                    WHERE u.org_id = :org_id
+                    ORDER BY u.created_at DESC
+                """),
+                {"org_id": org_str},
+            )
+        ).fetchall()
+
+        visit_rows = (
+            await db.execute(
+                text("""
+                    SELECT al.created_at, al.action, al.user_id,
+                           u.email, u.full_name, o.name AS company_name, u.role,
+                           al.details, al.ip_address
+                    FROM audit_log al
+                    LEFT JOIN users u ON u.id = al.user_id
+                    LEFT JOIN orgs o ON o.id = COALESCE(al.org_id, u.org_id)
+                    WHERE al.org_id = :org_id
+                      AND al.action IN ('app_visit', 'login', 'create_id', 'register')
+                    ORDER BY al.created_at DESC
+                    LIMIT 500
+                """),
+                {"org_id": org_str},
+            )
+        ).fetchall()
+
+        audit_rows = (
+            await db.execute(
+                text("""
+                    SELECT created_at, resource, action, user_id, org_id, resource_id, details, ip_address
+                    FROM audit_log
+                    WHERE org_id = :org_id
+                    ORDER BY created_at DESC
+                    LIMIT 500
+                """),
+                {"org_id": org_str},
+            )
+        ).fetchall()
 
     kpi_rows = (
         await db.execute(
@@ -516,8 +701,14 @@ async def export_all_domains_workbook(
             )
 
         for r in audit_rows:
+            raw_details = r[6]
+            if isinstance(raw_details, str):
+                with contextlib.suppress(ValueError):
+                    raw_details = json.loads(raw_details)
             details_val = (
-                json.dumps(r[6], default=str) if isinstance(r[6], dict) else _cell_safe(r[6])
+                json.dumps(_sanitize_details(raw_details), default=str)
+                if isinstance(raw_details, dict)
+                else _cell_safe(raw_details)
             )
             wb["Interactions_Log"].append(
                 [
@@ -529,6 +720,29 @@ async def export_all_domains_workbook(
                     _cell_safe(r[5]),
                     details_val,
                     _cell_safe(r[7]),
+                ]
+            )
+
+        for r in visit_rows:
+            det = r[7]
+            if isinstance(det, str):
+                try:
+                    det = json.loads(det)
+                except ValueError:
+                    det = {}
+            det = det if isinstance(det, dict) else {}
+            wb["Customer_Visits"].append(
+                [
+                    _cell_safe(r[0]),
+                    _cell_safe(r[1]),
+                    _cell_safe(r[2]),
+                    _cell_safe(r[3] or det.get("email") or ""),
+                    _cell_safe(r[4] or det.get("full_name") or ""),
+                    _cell_safe(r[5] or det.get("org_name") or ""),
+                    _cell_safe(r[6] or det.get("role") or "visitor"),
+                    _cell_safe(det.get("page_path") or "/"),
+                    _cell_safe(r[8]),
+                    _cell_safe(det.get("user_agent") or ""),
                 ]
             )
 
@@ -591,12 +805,9 @@ async def export_all_domains_workbook(
 
         _refresh_summary_sheet(wb)
 
-        target = workbook_path or (
-            None if os.getenv("PYTEST_CURRENT_TEST") else resolve_default_workbook_path()
-        )
-        if target is not None:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            wb.save(target)
+        if workbook_path is not None:
+            workbook_path.parent.mkdir(parents=True, exist_ok=True)
+            wb.save(workbook_path)
 
         buf = BytesIO()
         wb.save(buf)

@@ -37,6 +37,31 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
     alembic upgrade head
 fi
 
+# Optionally remove seeded demo organization/data when running in clean production mode
+if [ "${REMOVE_DEMO_DATA:-false}" = "true" ] && [ "${SEED_ON_START:-false}" != "true" ]; then
+    python - <<'PY'
+from sqlalchemy import create_engine, text
+from app.core.config import settings
+
+sync_url = settings.DATABASE_URL_SYNC
+if sync_url:
+    engine = create_engine(sync_url)
+    with engine.begin() as conn:
+        conn.execute(
+            text("""
+                DELETE FROM audit_log
+                WHERE org_id IN (SELECT id FROM orgs WHERE slug IN ('demo-retail', 'demo-retail-co'))
+            """)
+        )
+        res = conn.execute(
+            text("DELETE FROM orgs WHERE slug IN ('demo-retail', 'demo-retail-co')")
+        )
+        if res.rowcount:
+            print(f"[entrypoint] Removed {res.rowcount} seeded demo organization(s).")
+    engine.dispose()
+PY
+fi
+
 # Ensure bi_readonly role can log in when DB_READONLY_URL uses bi_readonly:<password>@
 python - <<'PY'
 from urllib.parse import urlparse

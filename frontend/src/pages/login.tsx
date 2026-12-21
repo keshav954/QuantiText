@@ -14,8 +14,8 @@ export function LoginPage() {
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [fullName, setFullName] = useState('')
   const [companyName, setCompanyName] = useState('')
-  const [email, setEmail] = useState('admin@demo.local')
-  const [password, setPassword] = useState('admin123')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -259,15 +259,14 @@ export function LoginPage() {
             </button>
           </form>
 
-          {/* Quick-pick demo companies (only returned in debug/demo mode) */}
-          {demoCompanies.length > 0 ? (
+          {/* Quick-pick companies (only shown if explicitly enabled by backend) */}
+          {demoCompanies.length > 0 && (
             <div className="mt-6 space-y-2.5 pt-5 border-t border-border">
               <div className="flex items-center justify-between font-mono text-[11px] text-muted-foreground">
                 <span className="font-medium text-foreground flex items-center gap-1.5">
                   <Building2 className="h-3.5 w-3.5 text-primary" />
                   Quick Switch ({demoCompanies.length})
                 </span>
-                <span>pw: admin123</span>
               </div>
               <div className="grid grid-cols-1 gap-1.5 max-h-52 overflow-y-auto pr-1">
                 {demoCompanies.map((company) => {
@@ -279,8 +278,6 @@ export function LoginPage() {
                       disabled={loading || !targetEmail}
                       onClick={() => {
                         setEmail(targetEmail)
-                        setPassword('admin123')
-                        void signInWith(targetEmail, 'admin123')
                       }}
                       className={cn(
                         'flex items-center justify-between gap-2 rounded-[8px] border border-border bg-muted/40 px-3 py-2 text-left transition-colors',
@@ -304,17 +301,11 @@ export function LoginPage() {
                 })}
               </div>
             </div>
-          ) : (
-            <div className="mt-6 rounded-[8px] bg-muted/60 px-4 py-3">
-              <p className="font-mono text-[11px] text-muted-foreground text-center">
-                Demo mode credentials apply only when seeded locally (`python -m data.seed`).
-              </p>
-            </div>
           )}
         </div>
 
         <p className="mt-4 text-center font-mono text-[11px] text-muted-foreground">
-          Seeded inventory, lead-time, and cost figures are SYNTHETIC for demonstration.
+          QuantiText · Decision Intelligence Workspace
         </p>
       </div>
     </div>

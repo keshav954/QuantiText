@@ -390,7 +390,7 @@ export function TopBar() {
                       className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2 font-mono text-xs text-foreground hover:bg-muted focus-ring"
                     >
                       <Download className="h-3.5 w-3.5 text-primary" />
-                      Export Excel (.xlsx)
+                      Save to Excel (.xlsx)
                     </button>
                     <button
                       type="button"

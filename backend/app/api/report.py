@@ -211,6 +211,28 @@ async def export_purchase_order(
     )
 
 
+async def _is_site_owner(db: AsyncSession, user: User) -> bool:
+    """Return True when the caller is the configured OWNER_EMAIL or primary workspace admin."""
+    from sqlalchemy import text
+
+    from app.core.config import settings
+
+    owner_email = settings.OWNER_EMAIL.strip().lower()
+    if owner_email:
+        return (user.email or "").strip().lower() == owner_email
+
+    if user.role != "admin":
+        return False
+
+    try:
+        row = (
+            await db.execute(text("SELECT id FROM orgs ORDER BY created_at ASC LIMIT 1"))
+        ).first()
+        return bool(row and str(row[0]) == str(user.org_id))
+    except Exception:
+        return False
+
+
 @router.get(
     "/export/all-domains.xlsx",
     response_class=Response,
@@ -223,12 +245,17 @@ async def export_all_domains_excel(
 ) -> Response:
     """
     Export a multi-sheet Excel (.xlsx) workbook spanning all QuantiText domains
-    (Summary, Users_Auth, Organizations, Interactions_Log, KPI_Daily,
-    Products_Inventory, Forecasts, Anomalies_Alerts, Recommendations, AI_Chatbot).
+    (Summary, Customer_Visits, Users_Auth, Organizations, Interactions_Log,
+    KPI_Daily, Products_Inventory, Forecasts, Anomalies_Alerts, Recommendations, AI_Chatbot).
     """
     from app.services import excel_log_service
 
-    xlsx_bytes = await excel_log_service.export_all_domains_workbook(db, org_id=current_user.org_id)
+    include_all_visitors = await _is_site_owner(db, current_user)
+    xlsx_bytes = await excel_log_service.export_all_domains_workbook(
+        db,
+        org_id=current_user.org_id,
+        include_all_visitors=include_all_visitors,
+    )
     await log_audit(
         db,
         action="export_excel_all_domains",

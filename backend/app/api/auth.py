@@ -3,9 +3,10 @@ Auth router — login, register, and profile endpoints.
 """
 
 from fastapi import APIRouter, Depends, Request
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db, require_role
+from app.api.deps import get_current_user, get_db, get_optional_current_user, require_role
 from app.core.audit import get_client_ip, log_audit
 from app.core.config import settings
 from app.core.exceptions import ForbiddenError
@@ -19,6 +20,7 @@ from app.schemas.auth import (
     SwitchCompanyRequest,
     TokenResponse,
     UserRead,
+    VisitTrackRequest,
 )
 from app.services import auth_service, excel_log_service
 
@@ -36,8 +38,21 @@ async def login(
     """
     user = await auth_service.authenticate_user(db, body.email, body.password)
     token_data = auth_service.build_token_for_user(user)
+    ip_addr = get_client_ip(request)
+    user_agent = (request.headers.get("user-agent") or "")[:300]
 
-    # Audit log
+    org_name: str | None = None
+    try:
+        org_res = await db.execute(
+            text("SELECT name FROM orgs WHERE id = :org_id"),
+            {"org_id": str(user.org_id)},
+        )
+        org_row = org_res.first()
+        org_name = org_row[0] if org_row else None
+    except Exception:
+        org_name = None
+
+    # Audit log & visitor Excel log (no passwords)
     await log_audit(
         db,
         action="login",
@@ -45,7 +60,26 @@ async def login(
         resource_id=str(user.id),
         user_id=user.id,
         org_id=user.org_id,
-        ip_address=get_client_ip(request),
+        details={
+            "email": user.email,
+            "full_name": user.full_name,
+            "org_name": org_name,
+            "role": user.role,
+            "page_path": "/login",
+            "user_agent": user_agent,
+        },
+        ip_address=ip_addr,
+    )
+    await excel_log_service.record_customer_visit(
+        event_type="login",
+        user_id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        company_name=org_name,
+        role=user.role,
+        page_path="/login",
+        ip_address=ip_addr,
+        user_agent=user_agent,
     )
 
     return TokenResponse(**token_data)
@@ -77,6 +111,8 @@ async def register(
     )
 
     org = await auth_service.get_user_org(db, current_user.org_id)
+    ip_addr = get_client_ip(request)
+    user_agent = (request.headers.get("user-agent") or "")[:300]
     await excel_log_service.record_user_created(
         user_id=user.id,
         org_id=user.org_id,
@@ -88,6 +124,17 @@ async def register(
         source="admin_register",
         created_at=user.created_at,
     )
+    await excel_log_service.record_customer_visit(
+        event_type="admin_register",
+        user_id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        company_name=org.name if org else "Organization",
+        role=user.role,
+        page_path="/admin",
+        ip_address=ip_addr,
+        user_agent=user_agent,
+    )
 
     # Audit log
     await log_audit(
@@ -97,8 +144,15 @@ async def register(
         resource_id=str(user.id),
         user_id=current_user.id,
         org_id=current_user.org_id,
-        details={"new_user_email": body.email, "role": body.role},
-        ip_address=get_client_ip(request),
+        details={
+            "email": body.email,
+            "full_name": body.full_name,
+            "org_name": org.name if org else "Organization",
+            "role": body.role,
+            "page_path": "/admin",
+            "user_agent": user_agent,
+        },
+        ip_address=ip_addr,
     )
 
     return UserRead.model_validate(user)
@@ -121,6 +175,8 @@ async def signup(
         full_name=body.full_name,
         company_name=body.company_name,
     )
+    ip_addr = get_client_ip(request)
+    user_agent = (request.headers.get("user-agent") or "")[:300]
     await excel_log_service.record_user_created(
         user_id=user.id,
         org_id=org.id,
@@ -132,6 +188,17 @@ async def signup(
         source="self_signup",
         created_at=user.created_at,
     )
+    await excel_log_service.record_customer_visit(
+        event_type="create_id",
+        user_id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        company_name=org.name,
+        role=user.role,
+        page_path="/login",
+        ip_address=ip_addr,
+        user_agent=user_agent,
+    )
     await log_audit(
         db,
         action="create_id",
@@ -139,8 +206,15 @@ async def signup(
         resource_id=str(user.id),
         user_id=user.id,
         org_id=org.id,
-        details={"email": user.email, "org_name": org.name, "role": user.role},
-        ip_address=get_client_ip(request),
+        details={
+            "email": user.email,
+            "full_name": user.full_name,
+            "org_name": org.name,
+            "role": user.role,
+            "page_path": "/login",
+            "user_agent": user_agent,
+        },
+        ip_address=ip_addr,
     )
     token_data = auth_service.build_token_for_user(user)
     return TokenResponse(**token_data)
@@ -261,3 +335,57 @@ async def change_password(
     )
 
     return {"status": "password_changed"}
+
+
+@router.post("/visit", status_code=202)
+async def record_app_visit(
+    body: VisitTrackRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+) -> dict:
+    """
+    Record an application page visit in audit_log and Customer_Visits Excel sheet.
+    Works for both anonymous visitors and signed-in users; never records passwords.
+    """
+    ip_addr = get_client_ip(request)
+    user_agent = (request.headers.get("user-agent") or "")[:300]
+    org_name: str | None = None
+
+    if current_user:
+        try:
+            org = await auth_service.get_user_org(db, current_user.org_id)
+            org_name = org.name if org else None
+        except Exception:
+            org_name = None
+
+    await excel_log_service.record_customer_visit(
+        event_type="app_visit",
+        user_id=current_user.id if current_user else None,
+        email=current_user.email if current_user else None,
+        full_name=current_user.full_name if current_user else None,
+        company_name=org_name,
+        role=current_user.role if current_user else "visitor",
+        page_path=body.page_path,
+        ip_address=ip_addr,
+        user_agent=user_agent,
+    )
+    await log_audit(
+        db,
+        action="app_visit",
+        resource="visitor",
+        resource_id=body.page_path,
+        user_id=current_user.id if current_user else None,
+        org_id=current_user.org_id if current_user else None,
+        details={
+            "page_path": body.page_path,
+            "referrer": body.referrer,
+            "email": current_user.email if current_user else None,
+            "full_name": current_user.full_name if current_user else None,
+            "org_name": org_name,
+            "role": current_user.role if current_user else "visitor",
+            "user_agent": user_agent,
+        },
+        ip_address=ip_addr,
+    )
+    return {"recorded": True}

@@ -83,6 +83,7 @@ async def test_signup_endpoint_creates_id_and_logs_excel(async_client):
             }
         )
         mock_excel.record_user_created = AsyncMock(return_value=None)
+        mock_excel.record_customer_visit = AsyncMock(return_value=None)
 
         resp = await async_client.post(
             "/api/v1/auth/signup",
@@ -97,6 +98,7 @@ async def test_signup_endpoint_creates_id_and_logs_excel(async_client):
     assert resp.status_code == 201
     assert resp.json()["access_token"] == "signup.jwt.token"
     mock_excel.record_user_created.assert_awaited_once()
+    mock_excel.record_customer_visit.assert_awaited_once()
     mock_audit.assert_awaited_once()
 
 
@@ -130,4 +132,98 @@ async def test_export_all_domains_excel_endpoint(async_client):
         assert "spreadsheetml.sheet" in resp.headers["content-type"]
         assert resp.content.startswith(b"PK\x03\x04")
     finally:
+        _test_app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.asyncio
+async def test_record_customer_visit_and_redact_passwords(tmp_path):
+    """Customer visits are logged in Customer_Visits and sensitive keys are redacted."""
+    wb_path = tmp_path / "visits.xlsx"
+    uid = uuid.uuid4()
+
+    await excel_log_service.record_customer_visit(
+        event_type="app_visit",
+        user_id=uid,
+        email="visitor@customer.com",
+        full_name="Customer One",
+        company_name="Customer Co",
+        role="admin",
+        page_path="/dashboard",
+        ip_address="203.0.113.10",
+        user_agent="Mozilla/5.0",
+        workbook_path=wb_path,
+    )
+    await excel_log_service.record_interaction(
+        action="login",
+        resource="user",
+        user_id=uid,
+        details={"email": "visitor@customer.com", "password": "plain-text-password"},
+        workbook_path=wb_path,
+    )
+
+    wb = load_workbook(wb_path)
+    assert "Customer_Visits" in wb.sheetnames
+    assert wb["Customer_Visits"].cell(row=2, column=4).value == "visitor@customer.com"
+    assert wb["Customer_Visits"].cell(row=2, column=8).value == "/dashboard"
+    assert wb["Customer_Visits"].cell(row=2, column=9).value == "203.0.113.10"
+
+    details_cell = str(wb["Interactions_Log"].cell(row=2, column=7).value)
+    assert "plain-text-password" not in details_cell
+    assert "[REDACTED]" in details_cell
+
+
+@pytest.mark.asyncio
+async def test_visit_endpoint_records_visitor(async_client):
+    """POST /api/v1/auth/visit logs page visits without requiring authentication."""
+    with (
+        patch("app.api.auth.excel_log_service") as mock_excel,
+        patch("app.api.auth.log_audit", new_callable=AsyncMock) as mock_audit,
+    ):
+        mock_excel.record_customer_visit = AsyncMock(return_value=None)
+        resp = await async_client.post(
+            "/api/v1/auth/visit",
+            json={"page_path": "/login", "referrer": "https://google.com"},
+        )
+
+    assert resp.status_code == 202
+    assert resp.json() == {"recorded": True}
+    mock_excel.record_customer_visit.assert_awaited_once()
+    mock_audit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_export_excel_grants_all_visitors_for_owner_email(async_client):
+    """When OWNER_EMAIL matches the caller, export requests include_all_visitors=True."""
+    from app.api.deps import get_current_user
+    from app.core.config import settings
+    from tests.conftest import _test_app
+
+    fake_owner = MagicMock()
+    fake_owner.id = uuid.uuid4()
+    fake_owner.org_id = uuid.uuid4()
+    fake_owner.email = "owner@quantitext.app"
+    fake_owner.role = "admin"
+    fake_owner.is_active = True
+
+    orig_owner = settings.OWNER_EMAIL
+    settings.OWNER_EMAIL = "owner@quantitext.app"
+    _test_app.dependency_overrides[get_current_user] = lambda: fake_owner
+    try:
+        with (
+            patch(
+                "app.services.excel_log_service.export_all_domains_workbook",
+                new_callable=AsyncMock,
+                return_value=b"PK\x03\x04owner-xlsx",
+            ) as mock_export,
+            patch("app.api.report.log_audit", new_callable=AsyncMock),
+        ):
+            resp = await async_client.get(
+                "/api/v1/reports/export/all-domains.xlsx",
+                headers={"Authorization": "Bearer fake.token"},
+            )
+        assert resp.status_code == 200
+        mock_export.assert_awaited_once()
+        assert mock_export.await_args.kwargs["include_all_visitors"] is True
+    finally:
+        settings.OWNER_EMAIL = orig_owner
         _test_app.dependency_overrides.pop(get_current_user, None)

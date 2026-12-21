@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     API_PREFIX: str = "/api/v1"
     ALLOW_DEMO_ORG_SWITCHER: bool = False
+    OWNER_EMAIL: str = ""
 
     # ── CORS (comma-separated origins) ───────────────────
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
