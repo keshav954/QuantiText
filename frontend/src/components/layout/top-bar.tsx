@@ -21,6 +21,7 @@ import {
   Moon,
   Printer,
   Sun,
+  UserCog,
 } from 'lucide-react'
 import { getCompanies, getMe, logout, switchCompany, type CompanyOption } from '@/api/auth'
 import { api } from '@/api/client'
@@ -43,7 +44,7 @@ const NAV_TABS = [
   { to: '/inventory', label: 'Inventory' },
   { to: '/alerts', label: 'Alerts' },
   { to: '/reports', label: 'Reports' },
-  { to: '/admin', label: 'Admin' },
+  { to: '/import', label: 'Import Data' },
 ]
 
 const DATE_PRESETS = [
@@ -440,6 +441,18 @@ export function TopBar() {
               ) : (
                 <Moon className="h-3.5 w-3.5 text-[#E8A87C]" />
               )}
+            </button>
+
+            {/* Edit Profile */}
+            <button
+              id="edit-profile-btn"
+              type="button"
+              onClick={() => navigate('/profile')}
+              className="flex h-8 w-8 items-center justify-center rounded-[8px] border border-[#3D382E] bg-[#1E1C16] text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
+              aria-label="Edit profile"
+              title={user ? `Edit Profile (${user.full_name})` : 'Edit Profile'}
+            >
+              <UserCog className="h-3.5 w-3.5 text-[#E8A87C]" />
             </button>
 
             {/* Sign out */}

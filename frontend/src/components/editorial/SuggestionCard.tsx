@@ -44,13 +44,13 @@ export function SuggestionCard({
       ) : !recommendation ? (
         <div className="mt-3 space-y-3">
           <p className="font-serif text-base leading-relaxed text-[#F7F4EE]/90">
-            No pending closed-loop actions right now. Run anomaly detection to surface replenishment or pricing tips from live sales.
+            No suggested actions right now. Check Alerts or upload sales data to get restock and pricing tips.
           </p>
           <Link
             to="/alerts"
             className="inline-flex items-center rounded-[8px] border border-[#E8A87C]/40 px-3 py-1.5 font-mono text-xs font-medium text-[#E8A87C] hover:bg-[#E8A87C]/10 transition-colors focus-ring"
           >
-            Inspect Alerts &amp; Run Detection
+            Check Alerts
           </Link>
         </div>
       ) : (

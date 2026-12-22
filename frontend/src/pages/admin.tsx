@@ -116,9 +116,9 @@ export function AdminPage() {
   return (
     <div className="space-y-6 max-w-[1200px] mx-auto">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Admin</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">Import Data</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Upload your own data and manage system settings
+          Upload a CSV or Excel (.xlsx) file with your orders or product sales to power charts, forecasts, and stock alerts.
         </p>
       </div>
 

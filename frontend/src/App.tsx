@@ -14,6 +14,7 @@ import { AlertsPage } from '@/pages/alerts'
 import { CopilotPage } from '@/pages/copilot'
 import { ReportsPage } from '@/pages/reports'
 import { AdminPage } from '@/pages/admin'
+import { ProfilePage } from '@/pages/profile'
 import { getToken, trackVisit } from '@/api/auth'
 
 /** Redirects to /login if no JWT token is stored. */
@@ -39,7 +40,9 @@ function AppShell() {
               <Route path="/inventory" element={<InventoryPage />} />
               <Route path="/alerts" element={<AlertsPage />} />
               <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/import" element={<AdminPage />} />
               <Route path="/admin" element={<AdminPage />} />
+              <Route path="/profile" element={<ProfilePage />} />
             </Routes>
           </div>
         </main>

@@ -310,3 +310,51 @@ async def test_switch_company_success_in_debug(async_client):
         assert response.json()["access_token"] == "switched.jwt.token"
     finally:
         _test_app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.asyncio
+async def test_update_me_unauthenticated(async_client):
+    """PATCH /auth/me without token should return 401 or 403."""
+    response = await async_client.patch(
+        "/api/v1/auth/me",
+        json={"full_name": "Updated Name"},
+    )
+    assert response.status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+async def test_update_me_profile_success(async_client):
+    """PATCH /auth/me updates user profile and company name."""
+    from app.api.deps import get_current_user
+    from tests.conftest import _test_app
+
+    fake_user = _make_fake_user(role="admin")
+    updated_user = _make_fake_user(role="admin")
+    updated_user.id = fake_user.id
+    updated_user.org_id = fake_user.org_id
+    updated_user.full_name = "Updated User"
+
+    fake_org = MagicMock()
+    fake_org.name = "Updated Company"
+    fake_org.slug = "updated-company"
+
+    _test_app.dependency_overrides[get_current_user] = lambda: fake_user
+    try:
+        with (
+            patch("app.api.auth.auth_service") as mock_svc,
+            patch("app.api.auth.excel_log_service") as mock_excel,
+            patch("app.api.auth.log_audit", new_callable=AsyncMock),
+        ):
+            mock_svc.update_user_profile = AsyncMock(return_value=(updated_user, fake_org))
+            mock_excel.record_customer_visit = AsyncMock(return_value=None)
+            response = await async_client.patch(
+                "/api/v1/auth/me",
+                json={"full_name": "Updated User", "company_name": "Updated Company"},
+                headers={"Authorization": "Bearer fake.token"},
+            )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["full_name"] == "Updated User"
+        assert data["org_name"] == "Updated Company"
+    finally:
+        _test_app.dependency_overrides.pop(get_current_user, None)

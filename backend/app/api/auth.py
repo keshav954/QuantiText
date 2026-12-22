@@ -15,6 +15,7 @@ from app.schemas.auth import (
     ChangePasswordRequest,
     CompanyOption,
     LoginRequest,
+    ProfileUpdateRequest,
     RegisterRequest,
     SignupRequest,
     SwitchCompanyRequest,
@@ -239,6 +240,62 @@ async def get_me(
         role=current_user.role,
         is_active=current_user.is_active,
         created_at=current_user.created_at,
+    )
+
+
+@router.patch("/me", response_model=UserRead)
+async def update_me(
+    body: ProfileUpdateRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> UserRead:
+    """
+    Update the currently authenticated user's full name and (if admin) company name.
+    """
+    updated_user, org = await auth_service.update_user_profile(
+        db,
+        user=current_user,
+        full_name=body.full_name,
+        company_name=body.company_name,
+    )
+    ip_addr = get_client_ip(request)
+    user_agent = (request.headers.get("user-agent") or "")[:300]
+    await log_audit(
+        db,
+        action="update_profile",
+        resource="user",
+        resource_id=str(updated_user.id),
+        user_id=updated_user.id,
+        org_id=updated_user.org_id,
+        details={
+            "email": updated_user.email,
+            "full_name": updated_user.full_name,
+            "org_name": org.name if org else None,
+        },
+        ip_address=ip_addr,
+    )
+    await excel_log_service.record_customer_visit(
+        event_type="update_profile",
+        user_id=updated_user.id,
+        email=updated_user.email,
+        full_name=updated_user.full_name,
+        company_name=org.name if org else None,
+        role=updated_user.role,
+        page_path="/profile",
+        ip_address=ip_addr,
+        user_agent=user_agent,
+    )
+    return UserRead(
+        id=updated_user.id,
+        org_id=updated_user.org_id,
+        org_name=org.name if org else None,
+        org_slug=org.slug if org else None,
+        email=updated_user.email,
+        full_name=updated_user.full_name,
+        role=updated_user.role,
+        is_active=updated_user.is_active,
+        created_at=updated_user.created_at,
     )
 
 

@@ -106,17 +106,17 @@ export function AnnotatedText({
     }
     const stockNote =
       criticalCount > 0
-        ? `${criticalCount} SKUs are critically low on stock`
-        : 'no SKUs are critically low on stock'
+        ? `${criticalCount} products are nearly out of stock`
+        : 'all products currently have enough stock'
     const alertNote =
       unreadAlertsCount > 0
-        ? `${unreadAlertsCount} unread anomaly alerts await review`
-        : 'zero unread anomaly alerts are open'
+        ? `${unreadAlertsCount} new alerts need your review`
+        : 'no new alerts are open'
     const leader = topProductName
-      ? ` ${topProductName} currently leads product revenue.`
+      ? ` ${topProductName} is your top-selling item.`
       : ''
 
-    return `${companyName} recorded ${revStr} across ${ordersStr} orders from ${custStr} active customers, averaging ${aovStr} per order. Inventory checks show ${stockNote}, and ${alertNote}.${leader}`
+    return `${companyName} earned ${revStr} across ${ordersStr} orders from ${custStr} customers, averaging ${aovStr} per order. Right now, ${stockNote}, and ${alertNote}.${leader}`
   }, [
     copilotReply,
     reportNarrative,
@@ -135,18 +135,18 @@ export function AnnotatedText({
       { term: revStr, kind: 'metric', key: 'revenue' },
       { term: `${ordersStr} orders`, kind: 'metric', key: 'orders' },
       { term: aovStr, kind: 'metric', key: 'aov' },
-      { term: `${custStr} active customers`, kind: 'metric', key: 'customers' },
+      { term: `${custStr} customers`, kind: 'metric', key: 'customers' },
     ]
     if (criticalCount > 0) {
       list.push({
-        term: `${criticalCount} SKUs are critically low on stock`,
+        term: `${criticalCount} products are nearly out of stock`,
         kind: 'anomaly',
         key: 'anomaly-stock',
       })
     }
     if (unreadAlertsCount > 0) {
       list.push({
-        term: `${unreadAlertsCount} unread anomaly alerts`,
+        term: `${unreadAlertsCount} new alerts`,
         kind: 'anomaly',
         key: 'anomaly-alert',
       })
@@ -188,11 +188,11 @@ export function AnnotatedText({
         <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-2">
             <span className="highlight-long text-foreground px-1.5 py-0.5">Risk / Alert</span>
-            <span>Anomaly &amp; low stock</span>
+            <span>Low stock &amp; alerts</span>
           </span>
           <span className="inline-flex items-center gap-2">
-            <span className="highlight-repeat text-foreground pb-0.5">Metric / SKU</span>
-            <span>Linked KPI &amp; product</span>
+            <span className="highlight-repeat text-foreground pb-0.5">Key Figure</span>
+            <span>Linked metric or product</span>
           </span>
         </div>
         {copilotReply && (
@@ -221,7 +221,7 @@ export function AnnotatedText({
           {copilotReply?.sql && (
             <details className="mt-4 rounded-lg border border-border bg-muted/60 p-3">
               <summary className="cursor-pointer font-mono text-xs text-muted-foreground">
-                Executed read-only SQL ({copilotReply.result?.row_count ?? 0} rows)
+                View data query details ({copilotReply.result?.row_count ?? 0} rows)
               </summary>
               <pre className="mt-2 overflow-x-auto font-mono text-[11px] text-foreground">
                 {copilotReply.sql}
@@ -231,10 +231,10 @@ export function AnnotatedText({
         </article>
       )}
 
-      {/* Inline AI Copilot prompt bar */}
+      {/* Inline AI Assistant prompt bar */}
       <div className="pt-4 border-t border-border no-print">
         <label htmlFor="overview-copilot-input" className="editorial-micro-label text-muted-foreground block mb-2">
-          ASK YOUR DATA (CTRL/CMD + ENTER TO RUN READ-ONLY NL2SQL)
+          ASK A QUESTION ABOUT YOUR SALES OR STOCK
         </label>
         <div className="flex flex-col sm:flex-row gap-2">
           <textarea
@@ -248,7 +248,7 @@ export function AnnotatedText({
                 void handleAsk()
               }
             }}
-            placeholder="e.g. Which 5 products have the highest revenue in the last 30 days?"
+            placeholder="e.g. Which 5 products made the most sales in the last 30 days?"
             className="flex-1 rounded-[8px] border border-input bg-background px-3 py-2 font-mono text-xs text-foreground placeholder:text-muted-foreground focus-ring resize-y"
           />
           <button
@@ -260,19 +260,19 @@ export function AnnotatedText({
             {asking ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Analyzing
+                Checking…
               </>
             ) : (
               <>
                 <Send className="h-3.5 w-3.5" />
-                Analyze
+                Ask
               </>
             )}
           </button>
         </div>
         {debouncedDraft && !asking && !askError && (
           <p className="mt-1.5 font-mono text-[11px] text-muted-foreground">
-            Ready to query read-only warehouse: “{debouncedDraft.slice(0, 72)}{debouncedDraft.length > 72 ? '…' : ''}”
+            Press Enter or click Ask to check: “{debouncedDraft.slice(0, 72)}{debouncedDraft.length > 72 ? '…' : ''}”
           </p>
         )}
         {askError && (

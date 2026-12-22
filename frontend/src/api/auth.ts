@@ -72,6 +72,25 @@ export async function getMe(): Promise<UserMe> {
   return api.get<UserMe>('/auth/me')
 }
 
+export interface ProfileUpdatePayload {
+  full_name?: string
+  company_name?: string
+}
+
+export async function updateProfile(payload: ProfileUpdatePayload): Promise<UserMe> {
+  return api.patch<UserMe>('/auth/me', payload)
+}
+
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ status: string }> {
+  return api.post<{ status: string }>('/auth/change-password', {
+    current_password: currentPassword,
+    new_password: newPassword,
+  })
+}
+
 export function getToken(): string | null {
   return localStorage.getItem('quantitext-token')
 }

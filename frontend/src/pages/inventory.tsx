@@ -28,10 +28,10 @@ import {
 
 const STATUS_FILTER_OPTIONS = [
   { value: '', label: 'All' },
-  { value: 'critical', label: 'Critical' },
-  { value: 'low', label: 'Low' },
-  { value: 'ok', label: 'OK' },
-  { value: 'overstock', label: 'Overstock' },
+  { value: 'critical', label: 'Out / Critical' },
+  { value: 'low', label: 'Running Low' },
+  { value: 'ok', label: 'In Stock' },
+  { value: 'overstock', label: 'Too Much Stock' },
 ]
 
 const ABC_COLORS: Record<string, string> = {
@@ -124,10 +124,10 @@ export function InventoryPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground tracking-tight flex items-center gap-2">
             <Package className="h-6 w-6 text-primary" />
-            Inventory Analysis
+            Stock &amp; Inventory
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Safety stock · EOQ · ABC classification ·{' '}
+            See what is in stock, when to reorder, and how many days items will last ·{' '}
             <span className="text-amber-400">⚠️ Data is SYNTHETIC</span>
           </p>
         </div>
@@ -144,7 +144,7 @@ export function InventoryPage() {
             className="flex items-center gap-2 px-4 py-2 bg-secondary text-secondary-foreground border border-border rounded-xl text-sm font-medium hover:bg-secondary/80 transition-colors"
           >
             <Sliders className="h-4 w-4 text-primary" />
-            What-If Scenario
+            Test What-If Scenarios
             {showWhatIf ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
           </button>
           <button
@@ -153,7 +153,7 @@ export function InventoryPage() {
             className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-medium hover:bg-primary/90 transition-colors"
           >
             <ShoppingCart className="h-4 w-4" />
-            Reorder Suggestions
+            What to Reorder
             {showReorder ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
           </button>
         </div>
@@ -169,19 +169,19 @@ export function InventoryPage() {
         />
         <SummaryCard
           icon={AlertTriangle}
-          label="Critical Stock"
+          label="Need Reorder Now"
           value={summary?.critical_count ?? '–'}
           color="text-red-400"
         />
         <SummaryCard
           icon={TrendingDown}
-          label="Low Stock"
+          label="Running Low"
           value={summary?.low_stock_count ?? '–'}
           color="text-amber-400"
         />
         <SummaryCard
           icon={BarChart2}
-          label="Inventory Value"
+          label="Total Stock Value"
           value={
             summary?.total_inventory_value !== undefined
               ? `£${(summary.total_inventory_value / 1000).toFixed(0)}k`
@@ -197,7 +197,7 @@ export function InventoryPage() {
         <div className="bg-card border border-amber-400/20 rounded-2xl p-5">
           <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
             <ShoppingCart className="h-4 w-4 text-amber-400" />
-            Reorder Suggestions
+            Recommended Orders
           </h2>
           {reorderQuery.isLoading ? (
             <div className="space-y-2">
@@ -206,13 +206,13 @@ export function InventoryPage() {
               ))}
             </div>
           ) : (reorderQuery.data?.length ?? 0) === 0 ? (
-            <p className="text-muted-foreground text-sm">No products require immediate reordering.</p>
+            <p className="text-muted-foreground text-sm">All products have healthy stock right now.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border">
-                    {['SKU', 'Product', 'Stock', 'Reorder Point', 'EOQ', 'Suggested Qty', 'Est. Cost', 'Urgency'].map(
+                    {['Code', 'Product', 'In Stock', 'Reorder Level', 'Best Order Size', 'Order Qty', 'Est. Cost', 'Priority'].map(
                       (h) => (
                         <th key={h} className="text-left text-xs text-muted-foreground py-2 pr-4 font-medium">
                           {h}
@@ -239,7 +239,7 @@ export function InventoryPage() {
                               : 'text-amber-400 bg-amber-400/10'
                           }`}
                         >
-                          {s.urgency}
+                          {s.urgency === 'immediate' ? 'Order Now' : 'Order Soon'}
                         </span>
                       </td>
                     </tr>
@@ -258,10 +258,10 @@ export function InventoryPage() {
             <div>
               <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
                 <Sliders className="h-4 w-4 text-primary" />
-                Inventory What-If Simulator
+                What-If Stock Planner
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Stress-test inventory buffers under simulated demand surges and supply chain lead time delays.
+                Test whether your current stock is enough if sales jump or supplier deliveries arrive late.
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -275,7 +275,7 @@ export function InventoryPage() {
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                {isSimulating ? 'Simulating...' : 'Run Shock Simulation'}
+                {isSimulating ? 'Calculating...' : 'Preview Impact'}
               </button>
             </div>
           </div>
@@ -284,7 +284,7 @@ export function InventoryPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 p-4 bg-muted/40 rounded-xl border border-border/50">
             <div>
               <div className="flex justify-between text-xs mb-2">
-                <span className="font-medium text-foreground">Demand Shock (% change):</span>
+                <span className="font-medium text-foreground">If Sales Change (%):</span>
                 <span className={`font-mono font-bold ${demandPct >= 0 ? 'text-primary' : 'text-blue-400'}`}>
                   {demandPct >= 0 ? `+${demandPct}%` : `${demandPct}%`}
                 </span>
@@ -299,16 +299,16 @@ export function InventoryPage() {
                 className="w-full accent-primary cursor-pointer"
               />
               <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
-                <span>-50% (drop)</span>
-                <span>0% (baseline)</span>
-                <span>+50% (surge)</span>
+                <span>-50% (slower)</span>
+                <span>0% (normal)</span>
+                <span>+50% (busy)</span>
                 <span>+100% (doubled)</span>
               </div>
             </div>
 
             <div>
               <div className="flex justify-between text-xs mb-2">
-                <span className="font-medium text-foreground">Supplier Lead Time Delay (days):</span>
+                <span className="font-medium text-foreground">If Deliveries Are Late (extra days):</span>
                 <span className="font-mono font-bold text-amber-400">+{delayDays} days</span>
               </div>
               <input
@@ -322,9 +322,9 @@ export function InventoryPage() {
               />
               <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
                 <span>+0d (on time)</span>
-                <span>+7d (1 week lag)</span>
+                <span>+7d (1 week late)</span>
                 <span>+14d (2 weeks)</span>
-                <span>+30d (crisis)</span>
+                <span>+30d (1 month)</span>
               </div>
             </div>
           </div>
@@ -338,11 +338,11 @@ export function InventoryPage() {
                   <p className="text-sm font-semibold text-foreground mt-0.5">{whatIfData.scenario_name}</p>
                 </div>
                 <div className="p-3 bg-muted/50 rounded-xl border border-border/60">
-                  <p className="text-xs text-muted-foreground">Stockout Risk Items</p>
+                  <p className="text-xs text-muted-foreground">Items At Risk of Running Out</p>
                   <p className="text-lg font-bold text-red-400 mt-0.5">{whatIfData.total_stockout_risks} products</p>
                 </div>
                 <div className="p-3 bg-muted/50 rounded-xl border border-border/60">
-                  <p className="text-xs text-muted-foreground">Est. Capital Required to Buffer</p>
+                  <p className="text-xs text-muted-foreground">Extra Restock Budget Needed</p>
                   <p className="text-lg font-bold text-indigo-400 mt-0.5">£{whatIfData.estimated_capital_impact.toLocaleString()}</p>
                 </div>
               </div>
@@ -352,13 +352,13 @@ export function InventoryPage() {
                 <table className="w-full text-xs">
                   <thead className="bg-muted/80 sticky top-0">
                     <tr className="border-b border-border">
-                      <th className="text-left py-2 px-3 font-medium text-muted-foreground">SKU / Product</th>
-                      <th className="text-right py-2 px-3 font-medium text-muted-foreground">Stock</th>
-                      <th className="text-center py-2 px-3 font-medium text-muted-foreground">Safety Stock (Base → Sim)</th>
-                      <th className="text-center py-2 px-3 font-medium text-muted-foreground">Reorder Point (Base → Sim)</th>
-                      <th className="text-center py-2 px-3 font-medium text-muted-foreground">Days of Stock</th>
-                      <th className="text-center py-2 px-3 font-medium text-muted-foreground">Stockout Risk</th>
-                      <th className="text-right py-2 px-3 font-medium text-muted-foreground">Buffer Reorder Qty</th>
+                      <th className="text-left py-2 px-3 font-medium text-muted-foreground">Code / Product</th>
+                      <th className="text-right py-2 px-3 font-medium text-muted-foreground">In Stock</th>
+                      <th className="text-center py-2 px-3 font-medium text-muted-foreground">Buffer Stock (Now → Scenario)</th>
+                      <th className="text-center py-2 px-3 font-medium text-muted-foreground">Reorder Level (Now → Scenario)</th>
+                      <th className="text-center py-2 px-3 font-medium text-muted-foreground">Days Left</th>
+                      <th className="text-center py-2 px-3 font-medium text-muted-foreground">Run-Out Risk</th>
+                      <th className="text-right py-2 px-3 font-medium text-muted-foreground">Extra Units Needed</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/50">
@@ -457,8 +457,8 @@ export function InventoryPage() {
               <thead className="border-b border-border bg-muted/30">
                 <tr>
                   {[
-                    'SKU', 'Product', 'Category', 'Stock', 'Safety Stock', 'Reorder Pt',
-                    'EOQ', 'Avg Demand/day', 'Days Stock', 'ABC', 'Status',
+                    'Code', 'Product', 'Category', 'In Stock', 'Buffer Stock', 'Reorder Level',
+                    'Best Order Size', 'Sold / Day', 'Days Left', 'Priority', 'Status',
                   ].map((h) => (
                     <th key={h} className="text-left text-xs text-muted-foreground px-4 py-3 font-medium whitespace-nowrap">
                       {h}
@@ -470,7 +470,7 @@ export function InventoryPage() {
                 {items.length === 0 ? (
                   <tr>
                     <td colSpan={11} className="text-center py-12 text-muted-foreground text-sm">
-                      No inventory data. Run the seed script first.
+                      No stock items yet. Go to Import Data to upload your products and sales.
                     </td>
                   </tr>
                 ) : (
@@ -527,7 +527,13 @@ export function InventoryPage() {
                             STATUS_STYLES[item.status] ?? ''
                           }`}
                         >
-                          {item.status}
+                          {item.status === 'critical'
+                            ? 'Critical'
+                            : item.status === 'low'
+                              ? 'Low'
+                              : item.status === 'overstock'
+                                ? 'Excess'
+                                : 'Good'}
                         </span>
                       </td>
                     </tr>

@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { getToken, logout, signup, switchCompany, trackVisit } from '@/api/auth'
+import { changePassword, getToken, logout, signup, switchCompany, trackVisit, updateProfile } from '@/api/auth'
 import { resolveApiBase } from '@/api/client'
 
 // Mock localStorage
@@ -133,6 +133,30 @@ describe('API Client', () => {
         method: 'POST',
         headers: expect.objectContaining({ Authorization: 'Bearer visitor-jwt' }),
       }),
+    )
+    vi.unstubAllGlobals()
+  })
+
+  it('updateProfile sends PATCH to /auth/me and changePassword posts to /auth/change-password', async () => {
+    storage['quantitext-token'] = 'user-jwt'
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ full_name: 'Updated Name', org_name: 'New Co' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const updated = await updateProfile({ full_name: 'Updated Name', company_name: 'New Co' })
+    expect(updated.full_name).toBe('Updated Name')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/auth/me',
+      expect.objectContaining({ method: 'PATCH' }),
+    )
+
+    await changePassword('oldpass1', 'newpass123')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/auth/change-password',
+      expect.objectContaining({ method: 'POST' }),
     )
     vi.unstubAllGlobals()
   })

@@ -85,10 +85,10 @@ export function ForecastsPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground tracking-tight flex items-center gap-2">
             <TrendingUp className="h-6 w-6 text-primary" />
-            Demand Forecasts
+            Sales Forecasts
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            LightGBM model with conformal prediction intervals • SHAP feature importance
+            See expected future sales for each product and what drives them
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -132,8 +132,8 @@ export function ForecastsPage() {
             ) : products.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground text-sm">
                 <Brain className="h-8 w-8 mx-auto mb-2 opacity-40" />
-                <p>No forecasts yet.</p>
-                <p className="text-xs mt-1">Seed data and trigger a retrain.</p>
+                <p>No sales forecasts yet.</p>
+                <p className="text-xs mt-1">Upload your sales data in Import Data to generate predictions.</p>
               </div>
             ) : (
               <div className="space-y-1 max-h-[600px] overflow-y-auto pr-1">
@@ -185,9 +185,9 @@ export function ForecastsPage() {
           {!selectedProduct ? (
             <div className="bg-card border border-border rounded-2xl p-12 text-center">
               <TrendingUp className="h-12 w-12 mx-auto text-muted-foreground/40 mb-4" />
-              <h3 className="text-foreground font-medium mb-1">Select a product</h3>
+              <h3 className="text-foreground font-medium mb-1">Choose a product</h3>
               <p className="text-muted-foreground text-sm">
-                Choose a product from the left panel to view its demand forecast.
+                Pick any product from the left list to see how much it is expected to sell.
               </p>
             </div>
           ) : (
@@ -200,13 +200,13 @@ export function ForecastsPage() {
                       {selectedProduct.product_name}
                     </h2>
                     <p className="text-sm text-muted-foreground mt-0.5">
-                      SKU: {selectedProduct.sku} · Model: {selectedProduct.model_name}
+                      Product Code: {selectedProduct.sku} · Model: {selectedProduct.model_name}
                     </p>
                   </div>
                   <div className="flex items-center gap-4 text-right">
                     {forecasts?.mape !== null && forecasts?.mape !== undefined && (
-                      <div>
-                        <p className="text-xs text-muted-foreground">MAPE</p>
+                      <div title="Average percentage error on past sales (lower is better)">
+                        <p className="text-xs text-muted-foreground">Avg Error</p>
                         <p
                           className={`text-xl font-bold ${
                             forecasts.mape < 15
@@ -221,16 +221,16 @@ export function ForecastsPage() {
                       </div>
                     )}
                     {forecasts?.rmse !== null && forecasts?.rmse !== undefined && (
-                      <div>
-                        <p className="text-xs text-muted-foreground">RMSE</p>
+                      <div title="Average unit difference from actual sales">
+                        <p className="text-xs text-muted-foreground">Unit Error</p>
                         <p className="text-xl font-bold text-foreground">
-                          {forecasts.rmse.toFixed(1)}
+                          ±{forecasts.rmse.toFixed(1)}
                         </p>
                       </div>
                     )}
                     {forecasts?.from_cache && (
                       <span className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded-full">
-                        cached
+                        saved
                       </span>
                     )}
                     <button
@@ -238,16 +238,16 @@ export function ForecastsPage() {
                       onClick={() => retrainMutation.mutate()}
                       disabled={retrainMutation.isPending}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary/80 disabled:opacity-50 transition-colors"
-                      title="Retrain LightGBM model (Manager+)"
+                      title="Recalculate forecast using your latest sales data"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${retrainMutation.isPending ? 'animate-spin' : ''}`} />
-                      {retrainMutation.isPending ? 'Retraining…' : 'Retrain'}
+                      {retrainMutation.isPending ? 'Updating…' : 'Refresh Forecast'}
                     </button>
                   </div>
                 </div>
                 {retrainMutation.isError && (
                   <p className="text-xs text-critical mt-2">
-                    Retrain failed: {(retrainMutation.error as Error)?.message ?? 'Unauthorized or error'}
+                    Update failed: {(retrainMutation.error as Error)?.message ?? 'Unauthorized or error'}
                   </p>
                 )}
               </div>
@@ -255,9 +255,9 @@ export function ForecastsPage() {
               {/* Forecast chart */}
               <div className="bg-card border border-border rounded-2xl p-5">
                 <h3 className="text-sm font-semibold text-foreground mb-4">
-                  {horizon}-Day Demand Forecast
+                  Next {horizon}-Day Sales Prediction
                   <span className="text-muted-foreground font-normal ml-2 text-xs">
-                    with 90% prediction interval
+                    with expected low–high range
                   </span>
                 </h3>
 
@@ -309,17 +309,17 @@ export function ForecastsPage() {
                         }}
                         formatter={(value: number, name: string) => [
                           `${value} units`,
-                          name === 'predicted' ? 'Forecast' : name === 'lower' ? 'Lower bound' : 'Upper bound',
+                          name === 'predicted' ? 'Expected Sales' : name === 'lower' ? 'Expected Low' : 'Expected High',
                         ]}
                       />
                       <Legend
                         wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
                         formatter={(v) =>
                           v === 'predicted'
-                            ? 'Predicted'
+                            ? 'Expected Sales'
                             : v === 'lower'
-                            ? 'Lower (90%)'
-                            : 'Upper (90%)'
+                            ? 'Expected Low'
+                            : 'Expected High'
                         }
                       />
                       {/* Confidence interval band */}
@@ -359,9 +359,9 @@ export function ForecastsPage() {
               {shapData.length > 0 && (
                 <div className="bg-card border border-border rounded-2xl p-5">
                   <h3 className="text-sm font-semibold text-foreground mb-4">
-                    Top Feature Importances
+                    What Drives This Forecast
                     <span className="text-muted-foreground font-normal ml-2 text-xs">
-                      SHAP values — what drives this forecast
+                      Main factors affecting upcoming sales
                     </span>
                   </h3>
                   <ResponsiveContainer width="100%" height={180}>

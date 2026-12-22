@@ -159,6 +159,30 @@ async def change_password(
     await db.commit()
 
 
+async def update_user_profile(
+    db: AsyncSession,
+    *,
+    user: User,
+    full_name: str | None = None,
+    company_name: str | None = None,
+) -> tuple[User, Org | None]:
+    """Update the user's full name and (for admins) active organization name."""
+    if full_name is not None and full_name.strip():
+        user.full_name = full_name.strip()
+        db.add(user)
+
+    org = await get_user_org(db, user.org_id)
+    if company_name is not None and company_name.strip() and org and user.role == "admin":
+        org.name = company_name.strip()
+        db.add(org)
+
+    await db.commit()
+    await db.refresh(user)
+    if org:
+        await db.refresh(org)
+    return user, org
+
+
 def infer_org_source(org: Org) -> str:
     """Map org.settings['source'] into a human-friendly source label."""
     raw = (

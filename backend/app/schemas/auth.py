@@ -95,3 +95,10 @@ class VisitTrackRequest(BaseModel):
 
     page_path: str = Field(..., min_length=1, max_length=255)
     referrer: str | None = Field(default=None, max_length=500)
+
+
+class ProfileUpdateRequest(BaseModel):
+    """Request body for updating user profile details."""
+
+    full_name: str | None = Field(default=None, min_length=1, max_length=255)
+    company_name: str | None = Field(default=None, min_length=1, max_length=255)
