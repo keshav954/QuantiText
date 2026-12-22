@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { ArrowUp } from 'lucide-react'
 import { DateRangeProvider } from '@/store/date-range-context'
 import { AmbientBackground } from '@/components/layout/ambient-background'
 import { Sidebar } from '@/components/layout/sidebar'
@@ -31,6 +32,13 @@ function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   )
+  const [showBackToTop, setShowBackToTop] = useState(false)
+
+  useEffect(() => {
+    const onScroll = () => setShowBackToTop((window.scrollY || 0) > 280)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   return (
     <DateRangeProvider>
@@ -59,12 +67,27 @@ function AppShell() {
                 </Routes>
               </div>
             </main>
-            <footer className="mx-auto w-full max-w-[1200px] px-4 py-4 md:px-6 border-t border-border/70 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground">
+            <footer className="mx-auto w-full max-w-[1200px] px-4 py-4 md:px-6 border-t border-border/70 flex flex-wrap items-center justify-between gap-2 font-sans text-[11px] text-muted-foreground">
               <span>QuantiText</span>
               <span>Inventory, lead-time, and cost figures are SYNTHETIC unless uploaded via Import Data.</span>
             </footer>
           </div>
         </div>
+
+        {/* Floating Back to Top button */}
+        <button
+          id="back-to-top-btn"
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Scroll back to top"
+          className={`fixed bottom-6 right-6 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card/90 text-foreground shadow-lg backdrop-blur-md transition-all duration-300 hover:border-primary hover:text-primary focus-ring no-print ${
+            showBackToTop
+              ? 'opacity-100 translate-y-0 pointer-events-auto'
+              : 'opacity-0 translate-y-4 pointer-events-none'
+          }`}
+        >
+          <ArrowUp className="h-4 w-4" />
+        </button>
       </div>
     </DateRangeProvider>
   )

@@ -26,6 +26,7 @@ import { MetricCard } from '@/components/editorial/MetricCard'
 import { KeywordBars } from '@/components/editorial/KeywordBars'
 import { SuggestionCard } from '@/components/editorial/SuggestionCard'
 import { ComparePanel } from '@/components/editorial/ComparePanel'
+import { ScrollReveal } from '@/components/layout/scroll-reveal'
 
 export function Dashboard() {
   const { range, presetLabel } = useDateRange()
@@ -187,88 +188,98 @@ export function Dashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-[1.65fr_1fr] gap-7 items-start">
         {/* LEFT COLUMN: Hero narrative + Revenue rhythm chart */}
         <div className="space-y-7 min-w-0">
-          <AnnotatedText
-            companyName={companyName}
-            reportNarrative={latestReport?.narrative ?? null}
-            totalRevenue={kpi?.total_revenue ?? 0}
-            totalOrders={kpi?.total_orders ?? 0}
-            avgOrderValue={kpi?.avg_order_value ?? 0}
-            uniqueCustomers={kpi?.unique_customers ?? 0}
-            criticalCount={invSummary?.critical_count ?? 0}
-            unreadAlertsCount={alerts?.unread_count ?? 0}
-            topProductName={leadProduct?.product_name}
-            topProductSku={leadProduct?.sku}
-            activeHighlight={activeHighlight}
-            onHoverTerm={setActiveHighlight}
-            loading={kpiLoading}
-          />
+          <ScrollReveal delayMs={40}>
+            <AnnotatedText
+              companyName={companyName}
+              reportNarrative={latestReport?.narrative ?? null}
+              totalRevenue={kpi?.total_revenue ?? 0}
+              totalOrders={kpi?.total_orders ?? 0}
+              avgOrderValue={kpi?.avg_order_value ?? 0}
+              uniqueCustomers={kpi?.unique_customers ?? 0}
+              criticalCount={invSummary?.critical_count ?? 0}
+              unreadAlertsCount={alerts?.unread_count ?? 0}
+              topProductName={leadProduct?.product_name}
+              topProductSku={leadProduct?.sku}
+              activeHighlight={activeHighlight}
+              onHoverTerm={setActiveHighlight}
+              loading={kpiLoading}
+            />
+          </ScrollReveal>
 
-          <RhythmChart data={trend?.data ?? []} loading={trendLoading} />
+          <ScrollReveal delayMs={120}>
+            <RhythmChart data={trend?.data ?? []} loading={trendLoading} />
+          </ScrollReveal>
         </div>
 
         {/* RIGHT COLUMN: 2x2 metric cards + Top products + Dark suggestion card */}
         <div className="space-y-6 min-w-0">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <MetricCard
-              id="kpi-revenue"
-              metricKey="revenue"
-              label="TOTAL SALES"
-              rawValue={kpi?.total_revenue ?? 0}
-              formatValue={(n) => formatCurrency(n)}
-              trend={kpi?.revenue_trend ?? null}
-              sublabel="vs previous period"
-              loading={kpiLoading}
-              activeHighlight={activeHighlight}
-              onHoverChange={setActiveHighlight}
-            />
-            <MetricCard
-              id="kpi-orders"
-              metricKey="orders"
-              label="TOTAL ORDERS"
-              rawValue={kpi?.total_orders ?? 0}
-              formatValue={(n) => formatCompact(Math.round(n))}
-              trend={kpi?.orders_trend ?? null}
-              sublabel="vs previous period"
-              loading={kpiLoading}
-              activeHighlight={activeHighlight}
-              onHoverChange={setActiveHighlight}
-            />
-            <MetricCard
-              id="kpi-aov"
-              metricKey="aov"
-              label="AVERAGE ORDER"
-              rawValue={kpi?.avg_order_value ?? 0}
-              formatValue={(n) => formatCurrency(n)}
-              sublabel="per order"
-              loading={kpiLoading}
-              activeHighlight={activeHighlight}
-              onHoverChange={setActiveHighlight}
-            />
-            <MetricCard
-              id="kpi-customers"
-              metricKey="customers"
-              label="CUSTOMERS"
-              rawValue={kpi?.unique_customers ?? 0}
-              formatValue={(n) => formatCompact(Math.round(n))}
-              sublabel="who placed orders"
-              loading={kpiLoading}
-              activeHighlight={activeHighlight}
-              onHoverChange={setActiveHighlight}
-            />
-          </div>
+          <ScrollReveal delayMs={80}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <MetricCard
+                id="kpi-revenue"
+                metricKey="revenue"
+                label="TOTAL SALES"
+                rawValue={kpi?.total_revenue ?? 0}
+                formatValue={(n) => formatCurrency(n)}
+                trend={kpi?.revenue_trend ?? null}
+                sublabel="vs previous period"
+                loading={kpiLoading}
+                activeHighlight={activeHighlight}
+                onHoverChange={setActiveHighlight}
+              />
+              <MetricCard
+                id="kpi-orders"
+                metricKey="orders"
+                label="TOTAL ORDERS"
+                rawValue={kpi?.total_orders ?? 0}
+                formatValue={(n) => formatCompact(Math.round(n))}
+                trend={kpi?.orders_trend ?? null}
+                sublabel="vs previous period"
+                loading={kpiLoading}
+                activeHighlight={activeHighlight}
+                onHoverChange={setActiveHighlight}
+              />
+              <MetricCard
+                id="kpi-aov"
+                metricKey="aov"
+                label="AVERAGE ORDER"
+                rawValue={kpi?.avg_order_value ?? 0}
+                formatValue={(n) => formatCurrency(n)}
+                sublabel="per order"
+                loading={kpiLoading}
+                activeHighlight={activeHighlight}
+                onHoverChange={setActiveHighlight}
+              />
+              <MetricCard
+                id="kpi-customers"
+                metricKey="customers"
+                label="CUSTOMERS"
+                rawValue={kpi?.unique_customers ?? 0}
+                formatValue={(n) => formatCompact(Math.round(n))}
+                sublabel="who placed orders"
+                loading={kpiLoading}
+                activeHighlight={activeHighlight}
+                onHoverChange={setActiveHighlight}
+              />
+            </div>
+          </ScrollReveal>
 
-          <KeywordBars
-            products={topProducts?.products ?? []}
-            loading={topLoading}
-            activeHighlight={activeHighlight}
-            onHoverProduct={setActiveHighlight}
-          />
+          <ScrollReveal delayMs={160}>
+            <KeywordBars
+              products={topProducts?.products ?? []}
+              loading={topLoading}
+              activeHighlight={activeHighlight}
+              onHoverProduct={setActiveHighlight}
+            />
+          </ScrollReveal>
 
-          <SuggestionCard
-            recommendation={pendingRec}
-            pendingCount={recsData?.pending_count ?? 0}
-            loading={recsLoading}
-          />
+          <ScrollReveal delayMs={220}>
+            <SuggestionCard
+              recommendation={pendingRec}
+              pendingCount={recsData?.pending_count ?? 0}
+              loading={recsLoading}
+            />
+          </ScrollReveal>
         </div>
       </div>
     </div>

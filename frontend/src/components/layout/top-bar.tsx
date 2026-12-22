@@ -4,11 +4,12 @@
  * - Right: User profile avatar + 3-line menu icon opening Edit Profile & Log Out
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { LogOut, Menu, User, UserCog } from 'lucide-react'
 import { getMe, logout } from '@/api/auth'
+import { cn } from '@/lib/utils'
 
 interface TopBarProps {
   sidebarOpen: boolean
@@ -18,6 +19,21 @@ interface TopBarProps {
 export function TopBar({ sidebarOpen, onToggleSidebar }: TopBarProps) {
   const navigate = useNavigate()
   const [showProfileMenu, setShowProfileMenu] = useState(false)
+  const [scrollPct, setScrollPct] = useState(0)
+  const [scrolled, setScrolled] = useState(false)
+
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY || 0
+      setScrolled(y > 8)
+      const doc = document.documentElement
+      const maxScroll = Math.max(1, doc.scrollHeight - doc.clientHeight)
+      setScrollPct(Math.min(100, Math.max(0, (y / maxScroll) * 100)))
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   const { data: user } = useQuery({
     queryKey: ['auth', 'me'],
@@ -34,7 +50,12 @@ export function TopBar({ sidebarOpen, onToggleSidebar }: TopBarProps) {
     .join('')
 
   return (
-    <header className="relative z-30 bg-[#15140F] text-[#F7F4EE] border-b border-[#2C2820] no-print">
+    <header
+      className={cn(
+        'sticky top-0 z-30 bg-[#15140F]/95 backdrop-blur-md text-[#F7F4EE] border-b border-[#2C2820] transition-shadow duration-300 no-print',
+        scrolled && 'shadow-[0_10px_30px_-14px_rgba(0,0,0,0.65)]',
+      )}
+    >
       <div className="flex h-16 items-center justify-between px-4 md:px-6">
         {/* Left: 3-line Sidebar toggle + QuantiText wordmark */}
         <div className="flex items-center gap-3">
@@ -128,6 +149,14 @@ export function TopBar({ sidebarOpen, onToggleSidebar }: TopBarProps) {
             </>
           )}
         </div>
+      </div>
+
+      {/* Scroll-linked reading progress line */}
+      <div className="h-[2px] w-full bg-[#26231B]" aria-hidden="true">
+        <div
+          className="h-full bg-gradient-to-r from-[#B4531F] via-[#E8A87C] to-[#3F6B5A] transition-[width] duration-150 ease-out"
+          style={{ width: `${scrollPct}%` }}
+        />
       </div>
     </header>
   )
