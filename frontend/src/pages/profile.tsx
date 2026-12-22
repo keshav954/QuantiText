@@ -4,12 +4,15 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, KeyRound, Loader2, UserCog } from 'lucide-react'
+import { CheckCircle2, Coins, KeyRound, Loader2, UserCog } from 'lucide-react'
 import { changePassword, getMe, updateProfile } from '@/api/auth'
+import { POPULAR_CURRENCY_CODES } from '@/lib/currencies'
+import { useCurrency } from '@/store/currency-context'
 import { cn } from '@/lib/utils'
 
 export function ProfilePage() {
   const queryClient = useQueryClient()
+  const { currency, setCurrency, currencies } = useCurrency()
   const { data: user, isLoading } = useQuery({
     queryKey: ['auth', 'me'],
     queryFn: getMe,
@@ -172,10 +175,46 @@ export function ProfilePage() {
             )}
           />
           {user?.role !== 'admin' && (
-            <p className="mt-1 font-sans text-[11px] text-muted-foreground">
+            <p className="mt-1 font-sans text-xs text-muted-foreground">
               Only an account admin can rename the company.
             </p>
           )}
+        </div>
+
+        <div>
+          <label
+            htmlFor="profile-currency-select"
+            className="editorial-micro-label text-muted-foreground flex items-center gap-1.5 mb-1.5"
+          >
+            <Coins className="h-3.5 w-3.5 text-primary" />
+            Display Currency (All World Currencies)
+          </label>
+          <select
+            id="profile-currency-select"
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value)}
+            className={cn(
+              'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-sans text-sm text-foreground',
+              'focus-ring transition-colors focus:border-primary',
+            )}
+          >
+            <optgroup label="Popular Currencies">
+              {currencies
+                .filter((c) => (POPULAR_CURRENCY_CODES as readonly string[]).includes(c.code))
+                .map((c) => (
+                  <option key={`prof-pop-${c.code}`} value={c.code}>
+                    {c.label}
+                  </option>
+                ))}
+            </optgroup>
+            <optgroup label="All World Currencies">
+              {currencies.map((c) => (
+                <option key={`prof-${c.code}`} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
         </div>
 
         <div className="pt-1">

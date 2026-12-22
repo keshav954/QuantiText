@@ -25,6 +25,8 @@ import {
   type InventoryItem,
   type WhatIfResponse,
 } from '@/api/inventory'
+import { useCurrency } from '@/store/currency-context'
+import { formatCurrency } from '@/lib/utils'
 
 const STATUS_FILTER_OPTIONS = [
   { value: '', label: 'All' },
@@ -75,6 +77,7 @@ function SummaryCard({
 }
 
 export function InventoryPage() {
+  const { currency } = useCurrency()
   const [statusFilter, setStatusFilter] = useState('')
   const [showReorder, setShowReorder] = useState(false)
   const [showWhatIf, setShowWhatIf] = useState(false)
@@ -184,7 +187,7 @@ export function InventoryPage() {
           label="Total Stock Value"
           value={
             summary?.total_inventory_value !== undefined
-              ? `£${(summary.total_inventory_value / 1000).toFixed(0)}k`
+              ? formatCurrency(summary.total_inventory_value, currency)
               : '–'
           }
           sub="at unit cost"
@@ -230,7 +233,7 @@ export function InventoryPage() {
                       <td className="py-2.5 pr-4 text-muted-foreground">{s.reorder_point}</td>
                       <td className="py-2.5 pr-4 text-muted-foreground">{s.eoq}</td>
                       <td className="py-2.5 pr-4 text-indigo-400 font-bold">{s.suggested_qty}</td>
-                      <td className="py-2.5 pr-4 text-foreground">£{s.estimated_cost.toFixed(0)}</td>
+                      <td className="py-2.5 pr-4 text-foreground">{formatCurrency(s.estimated_cost, currency)}</td>
                       <td className="py-2.5 pr-4">
                         <span
                           className={`px-2 py-0.5 rounded-full text-xs font-medium ${
@@ -343,7 +346,7 @@ export function InventoryPage() {
                 </div>
                 <div className="p-3 bg-muted/50 rounded-xl border border-border/60">
                   <p className="text-xs text-muted-foreground">Extra Restock Budget Needed</p>
-                  <p className="text-lg font-bold text-indigo-400 mt-0.5">£{whatIfData.estimated_capital_impact.toLocaleString()}</p>
+                  <p className="text-lg font-bold text-indigo-400 mt-0.5">{formatCurrency(whatIfData.estimated_capital_impact, currency)}</p>
                 </div>
               </div>
 

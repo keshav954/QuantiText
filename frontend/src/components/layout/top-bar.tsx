@@ -74,9 +74,9 @@ export function TopBar({ sidebarOpen, onToggleSidebar }: TopBarProps) {
 
           <NavLink
             to="/dashboard"
-            className="font-editorial text-xl font-semibold tracking-tight text-[#F7F4EE] shrink-0 focus-ring rounded"
+            className="font-editorial text-2xl font-bold tracking-tight text-[#F7F4EE] shrink-0 focus-ring rounded"
           >
-            Quanti<em className="italic font-normal text-[#E8A87C]">Text</em>
+            Quanti<span className="text-[#E8A87C]">Text</span>
           </NavLink>
         </div>
 

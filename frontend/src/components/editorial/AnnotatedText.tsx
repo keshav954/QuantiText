@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { sendChatMessage, type ChatResponse } from '@/api/copilot'
+import { useCurrency } from '@/store/currency-context'
 import { formatCompact, formatCurrency } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import { Loader2, Send } from 'lucide-react'
@@ -80,6 +81,7 @@ export function AnnotatedText({
   onHoverTerm,
   loading = false,
 }: AnnotatedTextProps) {
+  const { currency } = useCurrency()
   const [question, setQuestion] = useState('')
   const [debouncedDraft, setDebouncedDraft] = useState('')
   const [asking, setAsking] = useState(false)
@@ -94,9 +96,9 @@ export function AnnotatedText({
     return () => clearTimeout(timer)
   }, [question])
 
-  const revStr = formatCurrency(totalRevenue)
+  const revStr = formatCurrency(totalRevenue, currency)
   const ordersStr = formatCompact(totalOrders)
-  const aovStr = formatCurrency(avgOrderValue)
+  const aovStr = formatCurrency(avgOrderValue, currency)
   const custStr = formatCompact(uniqueCustomers)
 
   const bodyText = useMemo(() => {

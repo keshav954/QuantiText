@@ -4,12 +4,26 @@
 
 import { describe, it, expect } from 'vitest'
 import { formatCurrency, formatCompact, formatTrend, cn } from '@/lib/utils'
+import { getAllWorldCurrencies } from '@/lib/currencies'
 
 describe('formatCurrency', () => {
-  it('formats a whole number as USD currency', () => {
+  it('formats a whole number as USD currency by default and supports world currencies', () => {
     expect(formatCurrency(1234)).toBe('$1,234')
     expect(formatCurrency(1000000)).toBe('$1,000,000')
     expect(formatCurrency(0)).toBe('$0')
+    expect(formatCurrency(1234, 'INR')).toContain('₹')
+    expect(formatCurrency(1234, 'EUR')).toContain('€')
+    expect(formatCurrency(1234, 'GBP')).toContain('£')
+    expect(formatCurrency(1234, 'JPY')).toContain('¥')
+  })
+
+  it('exposes full ISO 4217 world currencies list', () => {
+    const all = getAllWorldCurrencies()
+    expect(all.length).toBeGreaterThanOrEqual(140)
+    const codes = new Set(all.map((c) => c.code))
+    for (const code of ['USD', 'INR', 'EUR', 'GBP', 'JPY', 'AED', 'AUD', 'CAD', 'SAR', 'BRL', 'ZAR']) {
+      expect(codes.has(code)).toBe(true)
+    }
   })
 })
 

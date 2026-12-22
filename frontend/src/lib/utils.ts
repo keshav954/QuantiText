@@ -1,5 +1,5 @@
 /**
- * Utility for merging Tailwind classes — used by all shadcn/ui-style components.
+ * Formatting helpers and active world-currency state.
  */
 
 import { type ClassValue, clsx } from 'clsx'
@@ -9,16 +9,41 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+let activeCurrencyCode = 'USD'
+
+/** Set the global active ISO 4217 currency used by formatCurrency(). */
+export function setActiveCurrency(code: string): void {
+  const normalized = code.trim().toUpperCase()
+  if (/^[A-Z]{3}$/.test(normalized)) {
+    activeCurrencyCode = normalized
+  }
+}
+
+/** Get the currently active ISO 4217 currency code. */
+export function getActiveCurrency(): string {
+  return activeCurrencyCode
+}
+
 /**
- * Format a number as currency (USD).
+ * Format a numeric amount in the active (or specified) world currency.
  */
-export function formatCurrency(value: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(value)
+export function formatCurrency(
+  value: number,
+  currencyCode?: string,
+  decimals = 0,
+): string {
+  const code = (currencyCode || activeCurrencyCode || 'USD').toUpperCase()
+  const safeVal = Number.isFinite(value) ? value : 0
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: code,
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    }).format(safeVal)
+  } catch {
+    return `${code} ${safeVal.toFixed(decimals)}`
+  }
 }
 
 /**

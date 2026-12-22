@@ -115,8 +115,8 @@ export function LoginPage() {
           />
           {/* Wordmark */}
           <div className="mb-7 text-center">
-            <h1 className="font-editorial text-4xl font-semibold tracking-tight text-foreground">
-              Quanti<em className="italic font-normal text-primary">Text</em>
+            <h1 className="font-editorial text-4xl sm:text-[42px] font-bold tracking-tight text-foreground">
+              Quanti<span className="text-primary">Text</span>
             </h1>
           </div>
 
@@ -133,7 +133,7 @@ export function LoginPage() {
                   setInfoMsg(null)
                 }}
                 className={cn(
-                  'rounded-[6px] py-1.5 font-sans text-xs font-medium transition-colors focus-ring',
+                  'rounded-[6px] py-2 font-sans text-sm font-medium transition-colors focus-ring',
                   mode === 'login' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -151,7 +151,7 @@ export function LoginPage() {
                   setPassword('')
                 }}
                 className={cn(
-                  'rounded-[6px] py-1.5 font-sans text-xs font-medium transition-colors focus-ring',
+                  'rounded-[6px] py-2 font-sans text-sm font-medium transition-colors focus-ring',
                   mode === 'signup' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -367,7 +367,7 @@ export function LoginPage() {
               type="submit"
               disabled={loading}
               className={cn(
-                'w-full rounded-[8px] bg-primary px-4 py-2.5 font-sans text-xs font-semibold uppercase tracking-wider text-primary-foreground',
+                'w-full rounded-[8px] bg-primary px-4 py-3 font-sans text-sm font-semibold uppercase tracking-wider text-primary-foreground',
                 'transition-opacity hover:opacity-90 focus-ring disabled:opacity-50 disabled:cursor-not-allowed',
               )}
             >

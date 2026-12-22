@@ -26,6 +26,8 @@ import {
   type AlertItem,
   type AnomalyItem,
 } from '@/api/anomaly'
+import { useCurrency } from '@/store/currency-context'
+import { formatCurrency } from '@/lib/utils'
 
 const SEVERITY_CONFIG = {
   critical: {
@@ -122,6 +124,7 @@ function AnomalyRow({
   anomaly: AnomalyItem
   onDismiss: (id: string) => void
 }) {
+  const { currency } = useCurrency()
   const severityColor =
     anomaly.severity_score >= 0.75
       ? 'text-red-400'
@@ -155,7 +158,7 @@ function AnomalyRow({
       </td>
       <td className="px-4 py-3 text-muted-foreground text-sm">
         {anomaly.estimated_impact !== null
-          ? `£${anomaly.estimated_impact.toFixed(0)}`
+          ? formatCurrency(anomaly.estimated_impact, currency)
           : '–'}
       </td>
       <td className="px-4 py-3">

@@ -18,6 +18,7 @@ import { fetchInventorySummary } from '@/api/inventory'
 import { fetchAlerts } from '@/api/anomaly'
 import { useRecommendations, useReports } from '@/api/reports'
 import { useDateRange } from '@/store/date-range-context'
+import { useCurrency } from '@/store/currency-context'
 import { formatCompact, formatCurrency } from '@/lib/utils'
 import { ScoreRing } from '@/components/editorial/ScoreRing'
 import { AnnotatedText } from '@/components/editorial/AnnotatedText'
@@ -30,6 +31,7 @@ import { ScrollReveal } from '@/components/layout/scroll-reveal'
 
 export function Dashboard() {
   const { range, presetLabel } = useDateRange()
+  const { currency } = useCurrency()
   const location = useLocation()
   const navigate = useNavigate()
   const [activeHighlight, setActiveHighlight] = useState<string | null>(null)
@@ -79,7 +81,7 @@ export function Dashboard() {
           <h1 className="mt-2 font-editorial text-3xl sm:text-[42px] font-semibold leading-[1.1] tracking-tight text-foreground">
             {companyName}
           </h1>
-          <p className="mt-3 font-sans text-xs text-muted-foreground">
+          <p className="mt-3 font-sans text-sm text-muted-foreground">
             {presetLabel} ({format(range.from, 'MMM d, yyyy')} – {format(range.to, 'MMM d, yyyy')})
             {' · '}
             {totalProducts} {totalProducts === 1 ? 'product' : 'products'} tracked
@@ -105,37 +107,37 @@ export function Dashboard() {
       <div className="flex flex-wrap items-center gap-2.5 no-print">
         <Link
           to="/import"
-          className="inline-flex items-center gap-2 rounded-[8px] bg-primary px-3.5 py-2 font-sans text-xs font-medium text-primary-foreground hover:opacity-90 transition-opacity focus-ring"
+          className="inline-flex items-center gap-2 rounded-[8px] bg-primary px-4 py-2.5 font-sans text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity focus-ring"
         >
-          <Upload className="h-3.5 w-3.5" />
+          <Upload className="h-4 w-4" />
           Import Data
         </Link>
         <Link
           to="/copilot"
-          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-3.5 py-2 font-sans text-xs text-foreground hover:bg-muted transition-colors focus-ring"
+          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-4 py-2.5 font-sans text-sm font-medium text-foreground hover:bg-muted transition-colors focus-ring"
         >
-          <MessageSquare className="h-3.5 w-3.5 text-primary" />
+          <MessageSquare className="h-4 w-4 text-primary" />
           Ask AI Assistant
         </Link>
         <Link
           to="/forecasts"
-          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-3.5 py-2 font-sans text-xs text-foreground hover:bg-muted transition-colors focus-ring"
+          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-4 py-2.5 font-sans text-sm font-medium text-foreground hover:bg-muted transition-colors focus-ring"
         >
-          <TrendingUp className="h-3.5 w-3.5 text-primary" />
+          <TrendingUp className="h-4 w-4 text-primary" />
           Sales Predictions
         </Link>
         <Link
           to="/inventory"
-          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-3.5 py-2 font-sans text-xs text-foreground hover:bg-muted transition-colors focus-ring"
+          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-4 py-2.5 font-sans text-sm font-medium text-foreground hover:bg-muted transition-colors focus-ring"
         >
-          <Package className="h-3.5 w-3.5 text-primary" />
+          <Package className="h-4 w-4 text-primary" />
           Stock Levels
         </Link>
         <Link
           to="/profile"
-          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-3.5 py-2 font-sans text-xs text-foreground hover:bg-muted transition-colors focus-ring"
+          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-4 py-2.5 font-sans text-sm font-medium text-foreground hover:bg-muted transition-colors focus-ring"
         >
-          <UserCog className="h-3.5 w-3.5 text-primary" />
+          <UserCog className="h-4 w-4 text-primary" />
           Edit Profile
         </Link>
       </div>
@@ -220,7 +222,7 @@ export function Dashboard() {
                 metricKey="revenue"
                 label="TOTAL SALES"
                 rawValue={kpi?.total_revenue ?? 0}
-                formatValue={(n) => formatCurrency(n)}
+                formatValue={(n) => formatCurrency(n, currency)}
                 trend={kpi?.revenue_trend ?? null}
                 sublabel="vs previous period"
                 loading={kpiLoading}
@@ -244,7 +246,7 @@ export function Dashboard() {
                 metricKey="aov"
                 label="AVERAGE ORDER"
                 rawValue={kpi?.avg_order_value ?? 0}
-                formatValue={(n) => formatCurrency(n)}
+                formatValue={(n) => formatCurrency(n, currency)}
                 sublabel="per order"
                 loading={kpiLoading}
                 activeHighlight={activeHighlight}

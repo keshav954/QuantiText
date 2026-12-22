@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { RevenueTrendPoint } from '@/api/kpi'
+import { useCurrency } from '@/store/currency-context'
 import { formatCurrency } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 
@@ -22,6 +23,7 @@ interface BucketBar {
  * multi-year (1,800+ day) datasets stay fast and legible.
  */
 export function RhythmChart({ data, loading = false, onHoverDate }: RhythmChartProps) {
+  const { currency } = useCurrency()
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
 
   const bars = useMemo<BucketBar[]>(() => {
@@ -91,14 +93,14 @@ export function RhythmChart({ data, loading = false, onHoverDate }: RhythmChartP
           <p className="editorial-micro-label text-muted-foreground">SALES OVER TIME</p>
           <p className="mt-1 font-mono text-xs text-muted-foreground">
             {bars.length > 0
-              ? `Average ${formatCurrency(avgRev)} per period · ${data.length} days`
+              ? `Average ${formatCurrency(avgRev, currency)} per period · ${data.length} days`
               : 'No sales recorded in this date range'}
           </p>
         </div>
         {activeBar && (
           <div className="rounded-lg bg-muted px-2.5 py-1 font-mono text-xs text-foreground" aria-live="polite">
             <span className="text-muted-foreground">{activeBar.label}: </span>
-            <span className="font-semibold">{formatCurrency(activeBar.revenue)}</span>
+            <span className="font-semibold">{formatCurrency(activeBar.revenue, currency)}</span>
             <span className="text-muted-foreground"> ({activeBar.orderCount} orders)</span>
           </div>
         )}
@@ -146,7 +148,7 @@ export function RhythmChart({ data, loading = false, onHoverDate }: RhythmChartP
                     onHoverDate?.(null)
                   }}
                 >
-                  <title>{`${bar.label}: ${formatCurrency(bar.revenue)} (${bar.orderCount} orders)`}</title>
+                  <title>{`${bar.label}: ${formatCurrency(bar.revenue, currency)} (${bar.orderCount} orders)`}</title>
                   <rect
                     x={x}
                     y={y}

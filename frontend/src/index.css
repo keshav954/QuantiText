@@ -16,7 +16,7 @@
     --secondary: 40 32% 91%;          /* #EFE9DD muted track */
     --secondary-foreground: 50 18% 7%;
     --muted: 40 32% 91%;              /* #EFE9DD */
-    --muted-foreground: 41 10% 38%;   /* #6B6558 muted text */
+    --muted-foreground: 41 12% 30%;   /* Higher-contrast muted text */
     --accent: 40 30% 90%;
     --accent-foreground: 50 18% 7%;
     --destructive: 8 64% 43%;
@@ -58,7 +58,7 @@
     --secondary: 43 13% 16%;          /* #2D2922 */
     --secondary-foreground: 40 36% 95%;
     --muted: 43 13% 16%;
-    --muted-foreground: 40 14% 67%;   /* #B5AEA0 >= 4.5:1 on #15140F */
+    --muted-foreground: 40 16% 76%;   /* Brighter crisp muted text on dark */
     --accent: 43 13% 18%;
     --accent-foreground: 40 36% 95%;
     --destructive: 8 72% 58%;
@@ -80,6 +80,13 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    font-size: 16.5px;
+  }
+
+  @media (min-width: 768px) {
+    html {
+      font-size: 17px;
+    }
   }
 
   * {
@@ -87,12 +94,12 @@
   }
 
   body {
-    @apply bg-background text-foreground font-sans;
+    @apply bg-background text-foreground font-sans text-[15px] leading-relaxed;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 
   h1, h2, h3, .font-editorial {
-    font-family: 'Bricolage Grotesque', Georgia, serif;
+    font-family: Sora, 'Plus Jakarta Sans', system-ui, sans-serif;
   }
 
   ::-webkit-scrollbar {
@@ -123,11 +130,11 @@
   }
 
   .editorial-micro-label {
-    font-family: Outfit, system-ui, sans-serif;
-    font-size: 11px;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-size: 12px;
     font-weight: 600;
-    line-height: 1.3;
-    letter-spacing: 0.08em;
+    line-height: 1.35;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
   }
 

@@ -1,4 +1,5 @@
 import type { TopProduct } from '@/api/kpi'
+import { useCurrency } from '@/store/currency-context'
 import { formatCompact, formatCurrency } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 
@@ -19,6 +20,7 @@ export function KeywordBars({
   activeHighlight = null,
   onHoverProduct,
 }: KeywordBarsProps) {
+  const { currency } = useCurrency()
   const topFive = products.slice(0, 5)
   const maxRevenue = Math.max(...topFive.map((p) => p.total_revenue), 1)
 
@@ -65,7 +67,7 @@ export function KeywordBars({
                     {prod.product_name}
                   </span>
                   <span className="font-mono text-xs shrink-0 text-foreground tabular-nums">
-                    {formatCurrency(prod.total_revenue)}
+                    {formatCurrency(prod.total_revenue, currency)}
                     <span className="text-muted-foreground ml-1">
                       ({formatCompact(prod.total_qty)})
                     </span>

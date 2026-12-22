@@ -4,6 +4,7 @@ import { format, subDays } from 'date-fns'
 import { api } from '@/api/client'
 import type { KPISummary } from '@/api/kpi'
 import { useDateRange } from '@/store/date-range-context'
+import { useCurrency } from '@/store/currency-context'
 import { formatCompact, formatCurrency } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 
@@ -44,6 +45,7 @@ export function ComparePanel({
   onClose: () => void
 }) {
   const { range } = useDateRange()
+  const { currency } = useCurrency()
   const [preset, setPreset] = useState<ComparePreset>('prior_period')
 
   const spanDays = Math.max(
@@ -76,7 +78,7 @@ export function ComparePanel({
       label: 'Total Sales',
       a: currentKpi?.total_revenue ?? 0,
       b: baselineKpi?.total_revenue ?? 0,
-      fmt: (n: number) => formatCurrency(n),
+      fmt: (n: number) => formatCurrency(n, currency),
       isCurrency: true,
     },
     {
@@ -90,7 +92,7 @@ export function ComparePanel({
       label: 'Average Order',
       a: currentKpi?.avg_order_value ?? 0,
       b: baselineKpi?.avg_order_value ?? 0,
-      fmt: (n: number) => formatCurrency(n),
+      fmt: (n: number) => formatCurrency(n, currency),
       isCurrency: true,
     },
     {

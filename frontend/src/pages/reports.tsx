@@ -40,6 +40,8 @@ import {
   type ReportOut,
   type RecommendationOut,
 } from '@/api/reports'
+import { useCurrency } from '@/store/currency-context'
+import { formatCurrency } from '@/lib/utils'
 
 export function ReportsPage() {
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null)
@@ -194,6 +196,7 @@ function ReportCard({
   isExpanded: boolean
   onToggle: () => void
 }) {
+  const { currency } = useCurrency()
   const { data: detail, isLoading } = useReport(isExpanded ? report.id : null)
 
   const handleExportText = async (e: React.MouseEvent) => {
@@ -300,7 +303,7 @@ function ReportCard({
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                         <MetricCard
                           label="Revenue"
-                          value={`£${Number(kpi?.total_revenue ?? 0).toLocaleString()}`}
+                          value={formatCurrency(Number(kpi?.total_revenue ?? 0), currency)}
                           icon={TrendingUp}
                         />
                         <MetricCard
@@ -310,7 +313,7 @@ function ReportCard({
                         />
                         <MetricCard
                           label="AOV"
-                          value={`£${Number(kpi?.avg_order_value ?? 0).toFixed(2)}`}
+                          value={formatCurrency(Number(kpi?.avg_order_value ?? 0), currency, 2)}
                           icon={FileText}
                         />
                         <MetricCard

@@ -14,6 +14,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  Coins,
   Download,
   FileBarChart2,
   GitCompare,
@@ -35,6 +36,8 @@ import { fetchInventorySummary } from '@/api/inventory'
 import { downloadAllDomainsExcel } from '@/api/reports'
 import { useDateRange } from '@/store/date-range-context'
 import { useTheme } from '@/store/theme-context'
+import { useCurrency } from '@/store/currency-context'
+import { POPULAR_CURRENCY_CODES } from '@/lib/currencies'
 import {
   exportDashboardCsv,
   exportDashboardJson,
@@ -68,6 +71,7 @@ const DATE_PRESETS = [
 
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { theme, toggleTheme } = useTheme()
+  const { currency, setCurrency, currencies } = useCurrency()
   const { range, setRange, presetLabel, setPresetLabel } = useDateRange()
   const queryClient = useQueryClient()
   const location = useLocation()
@@ -227,7 +231,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                   id="company-switcher"
                   type="button"
                   onClick={() => setShowCompanies(!showCompanies)}
-                  className="flex w-full items-center justify-between gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2 font-sans text-xs text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
+                  className="flex w-full items-center justify-between gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2.5 font-sans text-sm text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
                   aria-expanded={showCompanies}
                 >
                   <span className="flex items-center gap-2 min-w-0">
@@ -298,10 +302,10 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                 onClick={handleNavClick}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-2.5 rounded-[8px] px-3 py-2 font-sans text-xs transition-colors focus-ring',
+                    'flex items-center gap-3 rounded-[8px] px-3 py-2.5 font-sans text-sm transition-colors focus-ring',
                     isActive
                       ? 'bg-[#F7F4EE] text-[#15140F] font-semibold'
-                      : 'text-[#B5AEA0] hover:text-[#F7F4EE] hover:bg-[#26231B]',
+                      : 'text-[#D6D0C4] hover:text-[#F7F4EE] hover:bg-[#26231B]',
                   )
                 }
               >
@@ -311,11 +315,45 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             ))}
           </nav>
 
-          {/* Controls: Date Range, Compare, Export / Save to Excel, Theme */}
-          <div className="space-y-2 pt-3 border-t border-[#26231B]">
-            <p className="px-2 pb-0.5 font-sans text-[10px] uppercase tracking-wider text-[#B5AEA0]">
+          {/* Controls: Currency, Date Range, Compare, Export / Save to Excel, Theme */}
+          <div className="space-y-2.5 pt-3 border-t border-[#26231B]">
+            <p className="px-2 pb-0.5 font-sans text-[11px] font-semibold uppercase tracking-wider text-[#B5AEA0]">
               Tools &amp; Export
             </p>
+
+            {/* World Currency selector */}
+            <div className="rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2">
+              <label
+                htmlFor="sidebar-currency-select"
+                className="flex items-center gap-1.5 font-sans text-[11px] font-medium uppercase tracking-wider text-[#B5AEA0] mb-1"
+              >
+                <Coins className="h-3.5 w-3.5 text-[#E8A87C]" />
+                Currency
+              </label>
+              <select
+                id="sidebar-currency-select"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="w-full rounded-[6px] border border-[#3D382E] bg-[#15140F] px-2 py-1.5 font-sans text-sm text-[#F7F4EE] focus-ring"
+              >
+                <optgroup label="Popular Currencies">
+                  {currencies
+                    .filter((c) => (POPULAR_CURRENCY_CODES as readonly string[]).includes(c.code))
+                    .map((c) => (
+                      <option key={`pop-${c.code}`} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
+                </optgroup>
+                <optgroup label="All World Currencies">
+                  {currencies.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            </div>
 
             {/* Date range preset */}
             <div>
@@ -326,7 +364,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                   setShowPresets(!showPresets)
                   setShowExport(false)
                 }}
-                className="flex w-full items-center justify-between gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2 font-sans text-xs text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
+                className="flex w-full items-center justify-between gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2.5 font-sans text-sm text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
                 aria-expanded={showPresets}
               >
                 <span className="flex items-center gap-2">
@@ -368,7 +406,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               type="button"
               onClick={toggleCompare}
               className={cn(
-                'flex w-full items-center gap-2 rounded-[8px] border px-2.5 py-2 font-sans text-xs transition-colors focus-ring',
+                'flex w-full items-center gap-2 rounded-[8px] border px-2.5 py-2.5 font-sans text-sm transition-colors focus-ring',
                 compareActive
                   ? 'border-[#E8A87C] bg-[#E8A87C]/15 text-[#E8A87C]'
                   : 'border-[#3D382E] bg-[#1E1C16] text-[#F7F4EE] hover:border-[#E8A87C]/60',
@@ -389,7 +427,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                   setShowExport(!showExport)
                   setShowPresets(false)
                 }}
-                className="flex w-full items-center justify-between gap-2 rounded-[8px] bg-[#F7F4EE] px-2.5 py-2 font-sans text-xs font-medium text-[#15140F] hover:bg-[#EFE9DD] transition-colors focus-ring disabled:opacity-60"
+                className="flex w-full items-center justify-between gap-2 rounded-[8px] bg-[#F7F4EE] px-2.5 py-2.5 font-sans text-sm font-semibold text-[#15140F] hover:bg-[#EFE9DD] transition-colors focus-ring disabled:opacity-60"
                 aria-expanded={showExport}
               >
                 <span className="flex items-center gap-2">
@@ -450,7 +488,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               id="theme-toggle"
               type="button"
               onClick={toggleTheme}
-              className="flex w-full items-center gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2 font-sans text-xs text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
+              className="flex w-full items-center gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2.5 font-sans text-sm text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
             >
               {theme === 'dark' ? (
