@@ -88,11 +88,11 @@ export function RhythmChart({ data, loading = false, onHoverDate }: RhythmChartP
     <section className="editorial-card p-6" aria-label="Revenue rhythm chart">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-5">
         <div>
-          <p className="editorial-micro-label text-muted-foreground">REVENUE RHYTHM</p>
+          <p className="editorial-micro-label text-muted-foreground">SALES OVER TIME</p>
           <p className="mt-1 font-mono text-xs text-muted-foreground">
             {bars.length > 0
-              ? `Avg ${formatCurrency(avgRev)} per period · ${data.length} days`
-              : 'No daily revenue records in selected period'}
+              ? `Average ${formatCurrency(avgRev)} per period · ${data.length} days`
+              : 'No sales recorded in this date range'}
           </p>
         </div>
         {activeBar && (
@@ -106,7 +106,7 @@ export function RhythmChart({ data, loading = false, onHoverDate }: RhythmChartP
 
       {bars.length === 0 ? (
         <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-border text-xs font-mono text-muted-foreground">
-          Select a wider date range or seed/upload sales data.
+          Try choosing a longer date range, or upload sales data in Import Data.
         </div>
       ) : (
         <div className="overflow-x-auto pb-1">

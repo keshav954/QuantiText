@@ -89,11 +89,11 @@ export function Dashboard() {
 
         <ScoreRing
           score={healthScore}
-          label="HEALTH"
+          label="STOCK"
           sublabel="Stock health"
           trendLabel={
             invSummary
-              ? `${totalProducts - atRiskCount} of ${totalProducts} products in good stock`
+              ? `${totalProducts - atRiskCount} of ${totalProducts} items well stocked`
               : null
           }
           loading={invLoading}
@@ -212,11 +212,11 @@ export function Dashboard() {
             <MetricCard
               id="kpi-revenue"
               metricKey="revenue"
-              label="TOTAL REVENUE"
+              label="TOTAL SALES"
               rawValue={kpi?.total_revenue ?? 0}
               formatValue={(n) => formatCurrency(n)}
               trend={kpi?.revenue_trend ?? null}
-              sublabel="vs prev period"
+              sublabel="vs previous period"
               loading={kpiLoading}
               activeHighlight={activeHighlight}
               onHoverChange={setActiveHighlight}
@@ -228,7 +228,7 @@ export function Dashboard() {
               rawValue={kpi?.total_orders ?? 0}
               formatValue={(n) => formatCompact(Math.round(n))}
               trend={kpi?.orders_trend ?? null}
-              sublabel="vs prev period"
+              sublabel="vs previous period"
               loading={kpiLoading}
               activeHighlight={activeHighlight}
               onHoverChange={setActiveHighlight}
@@ -236,7 +236,7 @@ export function Dashboard() {
             <MetricCard
               id="kpi-aov"
               metricKey="aov"
-              label="AVG ORDER VALUE"
+              label="AVERAGE ORDER"
               rawValue={kpi?.avg_order_value ?? 0}
               formatValue={(n) => formatCurrency(n)}
               sublabel="per order"
@@ -247,10 +247,10 @@ export function Dashboard() {
             <MetricCard
               id="kpi-customers"
               metricKey="customers"
-              label="UNIQUE CUSTOMERS"
+              label="CUSTOMERS"
               rawValue={kpi?.unique_customers ?? 0}
               formatValue={(n) => formatCompact(Math.round(n))}
-              sublabel="active buyers"
+              sublabel="who placed orders"
               loading={kpiLoading}
               activeHighlight={activeHighlight}
               onHoverChange={setActiveHighlight}

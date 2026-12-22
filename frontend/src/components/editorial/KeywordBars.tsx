@@ -25,8 +25,8 @@ export function KeywordBars({
   return (
     <section className="editorial-card p-5" aria-label="Top products by revenue">
       <div className="flex items-center justify-between mb-4">
-        <p className="editorial-micro-label text-muted-foreground">TOP PRODUCTS</p>
-        <span className="font-mono text-[11px] text-muted-foreground">Revenue · Qty</span>
+        <p className="editorial-micro-label text-muted-foreground">BEST-SELLING PRODUCTS</p>
+        <span className="font-mono text-[11px] text-muted-foreground">Sales · Units sold</span>
       </div>
 
       {loading ? (
@@ -40,7 +40,7 @@ export function KeywordBars({
         </div>
       ) : topFive.length === 0 ? (
         <p className="font-mono text-xs text-muted-foreground py-4">
-          No product sales recorded yet for this organization.
+          No product sales recorded yet. Upload your sales file in Import Data to see top sellers.
         </p>
       ) : (
         <div className="space-y-3.5">

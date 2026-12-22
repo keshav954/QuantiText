@@ -8,9 +8,9 @@ import { formatCompact, formatCurrency } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 
 const COMPARE_MODES = [
-  { id: 'prior_period', label: 'Previous equal window' },
+  { id: 'prior_period', label: 'Previous period' },
   { id: 'prior_90', label: '90 days earlier' },
-  { id: 'prior_year', label: 'Same window 1 year ago' },
+  { id: 'prior_year', label: 'Same time last year' },
 ] as const
 
 type ComparePreset = (typeof COMPARE_MODES)[number]['id']
@@ -73,7 +73,7 @@ export function ComparePanel({
 
   const rows = [
     {
-      label: 'Total Revenue',
+      label: 'Total Sales',
       a: currentKpi?.total_revenue ?? 0,
       b: baselineKpi?.total_revenue ?? 0,
       fmt: (n: number) => formatCurrency(n),
@@ -87,14 +87,14 @@ export function ComparePanel({
       isCurrency: false,
     },
     {
-      label: 'Avg Order Value',
+      label: 'Average Order',
       a: currentKpi?.avg_order_value ?? 0,
       b: baselineKpi?.avg_order_value ?? 0,
       fmt: (n: number) => formatCurrency(n),
       isCurrency: true,
     },
     {
-      label: 'Unique Customers',
+      label: 'Customers',
       a: currentKpi?.unique_customers ?? 0,
       b: baselineKpi?.unique_customers ?? 0,
       fmt: (n: number) => formatCompact(n),
@@ -109,9 +109,9 @@ export function ComparePanel({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="editorial-micro-label text-primary">COMPARE PERIODS (LIVE API)</p>
+          <p className="editorial-micro-label text-primary">COMPARE TIME PERIODS</p>
           <p className="mt-1 font-mono text-xs text-muted-foreground">
-            Current ({format(range.from, 'MMM d, yyyy')} – {format(range.to, 'MMM d, yyyy')}) vs Baseline ({format(baselineRange.from, 'MMM d, yyyy')} – {format(baselineRange.to, 'MMM d, yyyy')})
+            This period ({format(range.from, 'MMM d, yyyy')} – {format(range.to, 'MMM d, yyyy')}) vs Earlier period ({format(baselineRange.from, 'MMM d, yyyy')} – {format(baselineRange.to, 'MMM d, yyyy')})
           </p>
         </div>
 

@@ -26,13 +26,13 @@ export function SuggestionCard({
     >
       <div className="flex items-center justify-between gap-2">
         <p className="editorial-micro-label text-[#E8A87C]">
-          ACTION SUGGESTION {pendingCount > 0 ? `(${pendingCount} PENDING)` : ''}
+          RECOMMENDED ACTION {pendingCount > 0 ? `(${pendingCount} WAITING)` : ''}
         </p>
         <Link
           to="/reports"
           className="font-mono text-[11px] text-[#B5AEA0] hover:text-[#F7F4EE] underline underline-offset-4 focus-ring rounded"
         >
-          All decisions
+          See all
         </Link>
       </div>
 
