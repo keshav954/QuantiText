@@ -185,7 +185,7 @@ export function AnnotatedText({
     <section className="editorial-main-card p-6 md:p-8" aria-label="Annotated executive summary">
       {/* Legend row */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
-        <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-4 font-sans text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-2">
             <span className="highlight-long text-foreground px-1.5 py-0.5">Risk / Alert</span>
             <span>Low stock &amp; alerts</span>
@@ -220,7 +220,7 @@ export function AnnotatedText({
           </p>
           {copilotReply?.sql && (
             <details className="mt-4 rounded-lg border border-border bg-muted/60 p-3">
-              <summary className="cursor-pointer font-mono text-xs text-muted-foreground">
+              <summary className="cursor-pointer font-sans text-xs text-muted-foreground">
                 View data query details ({copilotReply.result?.row_count ?? 0} rows)
               </summary>
               <pre className="mt-2 overflow-x-auto font-mono text-[11px] text-foreground">
@@ -249,13 +249,13 @@ export function AnnotatedText({
               }
             }}
             placeholder="e.g. Which 5 products made the most sales in the last 30 days?"
-            className="flex-1 rounded-[8px] border border-input bg-background px-3 py-2 font-mono text-xs text-foreground placeholder:text-muted-foreground focus-ring resize-y"
+            className="flex-1 rounded-[8px] border border-input bg-background px-3 py-2 font-sans text-sm text-foreground placeholder:text-muted-foreground focus-ring resize-y"
           />
           <button
             type="button"
             disabled={!question.trim() || asking}
             onClick={() => void handleAsk()}
-            className="inline-flex items-center justify-center gap-2 rounded-[8px] bg-primary px-4 py-2 font-mono text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-opacity focus-ring shrink-0"
+            className="inline-flex items-center justify-center gap-2 rounded-[8px] bg-primary px-4 py-2 font-sans text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-opacity focus-ring shrink-0"
           >
             {asking ? (
               <>
@@ -271,12 +271,12 @@ export function AnnotatedText({
           </button>
         </div>
         {debouncedDraft && !asking && !askError && (
-          <p className="mt-1.5 font-mono text-[11px] text-muted-foreground">
+          <p className="mt-1.5 font-sans text-xs text-muted-foreground">
             Press Enter or click Ask to check: “{debouncedDraft.slice(0, 72)}{debouncedDraft.length > 72 ? '…' : ''}”
           </p>
         )}
         {askError && (
-          <p className="mt-2 font-mono text-xs text-critical" role="alert">
+          <p className="mt-2 font-sans text-xs text-critical" role="alert">
             {askError}
           </p>
         )}

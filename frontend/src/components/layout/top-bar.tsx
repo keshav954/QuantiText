@@ -70,7 +70,7 @@ export function TopBar({ sidebarOpen, onToggleSidebar }: TopBarProps) {
             aria-haspopup="menu"
             aria-label="User profile menu"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#E8A87C] font-mono text-xs font-bold text-[#15140F]">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#E8A87C] font-sans text-xs font-bold text-[#15140F]">
               {initials || <User className="h-3.5 w-3.5" />}
             </span>
             <Menu className="h-4 w-4 text-[#B5AEA0]" />
@@ -91,7 +91,7 @@ export function TopBar({ sidebarOpen, onToggleSidebar }: TopBarProps) {
                     <p className="font-serif text-sm font-medium text-foreground truncate">
                       {user.full_name}
                     </p>
-                    <p className="font-mono text-[11px] text-muted-foreground truncate">
+                    <p className="font-sans text-[11px] text-muted-foreground truncate">
                       {user.email}
                     </p>
                   </div>
@@ -105,7 +105,7 @@ export function TopBar({ sidebarOpen, onToggleSidebar }: TopBarProps) {
                     setShowProfileMenu(false)
                     navigate('/profile')
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2 font-mono text-xs text-foreground hover:bg-muted focus-ring"
+                  className="flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2 font-sans text-xs text-foreground hover:bg-muted focus-ring"
                 >
                   <UserCog className="h-3.5 w-3.5 text-primary" />
                   <span>Edit Profile</span>
@@ -119,7 +119,7 @@ export function TopBar({ sidebarOpen, onToggleSidebar }: TopBarProps) {
                     setShowProfileMenu(false)
                     logout()
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2 font-mono text-xs text-critical hover:bg-critical/10 focus-ring"
+                  className="flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2 font-sans text-xs text-critical hover:bg-critical/10 focus-ring"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>Log Out</span>

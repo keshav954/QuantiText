@@ -53,9 +53,9 @@ export default {
         sm: 'calc(var(--radius) - 4px)',
       },
       fontFamily: {
-        sans: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
-        serif: ['Fraunces', 'Georgia', 'serif'],
-        mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
+        sans: ['Outfit', 'system-ui', '-apple-system', 'sans-serif'],
+        serif: ['"Bricolage Grotesque"', 'Georgia', 'serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
       keyframes: {
         'accordion-down': {

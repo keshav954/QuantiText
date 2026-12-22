@@ -78,7 +78,7 @@ export function Dashboard() {
           <h1 className="mt-2 font-editorial text-3xl sm:text-[42px] font-semibold leading-[1.1] tracking-tight text-foreground">
             {companyName}
           </h1>
-          <p className="mt-3 font-mono text-xs text-muted-foreground">
+          <p className="mt-3 font-sans text-xs text-muted-foreground">
             {presetLabel} ({format(range.from, 'MMM d, yyyy')} – {format(range.to, 'MMM d, yyyy')})
             {' · '}
             {totalProducts} {totalProducts === 1 ? 'product' : 'products'} tracked
@@ -104,35 +104,35 @@ export function Dashboard() {
       <div className="flex flex-wrap items-center gap-2.5 no-print">
         <Link
           to="/import"
-          className="inline-flex items-center gap-2 rounded-[8px] bg-primary px-3.5 py-2 font-mono text-xs font-medium text-primary-foreground hover:opacity-90 transition-opacity focus-ring"
+          className="inline-flex items-center gap-2 rounded-[8px] bg-primary px-3.5 py-2 font-sans text-xs font-medium text-primary-foreground hover:opacity-90 transition-opacity focus-ring"
         >
           <Upload className="h-3.5 w-3.5" />
           Import Data
         </Link>
         <Link
           to="/copilot"
-          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-3.5 py-2 font-mono text-xs text-foreground hover:bg-muted transition-colors focus-ring"
+          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-3.5 py-2 font-sans text-xs text-foreground hover:bg-muted transition-colors focus-ring"
         >
           <MessageSquare className="h-3.5 w-3.5 text-primary" />
           Ask AI Assistant
         </Link>
         <Link
           to="/forecasts"
-          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-3.5 py-2 font-mono text-xs text-foreground hover:bg-muted transition-colors focus-ring"
+          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-3.5 py-2 font-sans text-xs text-foreground hover:bg-muted transition-colors focus-ring"
         >
           <TrendingUp className="h-3.5 w-3.5 text-primary" />
           Sales Predictions
         </Link>
         <Link
           to="/inventory"
-          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-3.5 py-2 font-mono text-xs text-foreground hover:bg-muted transition-colors focus-ring"
+          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-3.5 py-2 font-sans text-xs text-foreground hover:bg-muted transition-colors focus-ring"
         >
           <Package className="h-3.5 w-3.5 text-primary" />
           Stock Levels
         </Link>
         <Link
           to="/profile"
-          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-3.5 py-2 font-mono text-xs text-foreground hover:bg-muted transition-colors focus-ring"
+          className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-card px-3.5 py-2 font-sans text-xs text-foreground hover:bg-muted transition-colors focus-ring"
         >
           <UserCog className="h-3.5 w-3.5 text-primary" />
           Edit Profile
@@ -146,13 +146,13 @@ export function Dashboard() {
             <h2 className="font-serif text-lg font-medium text-foreground">
               Welcome to {companyName}
             </h2>
-            <p className="mt-1 font-mono text-xs text-muted-foreground">
+            <p className="mt-1 font-sans text-xs text-muted-foreground">
               No sales or stock records uploaded yet. Import a CSV or Excel sheet to view charts, stock warnings, and sales predictions.
             </p>
           </div>
           <Link
             to="/import"
-            className="shrink-0 inline-flex items-center justify-center gap-2 rounded-[8px] bg-primary px-4 py-2.5 font-mono text-xs font-semibold text-primary-foreground hover:opacity-90 transition-opacity focus-ring"
+            className="shrink-0 inline-flex items-center justify-center gap-2 rounded-[8px] bg-primary px-4 py-2.5 font-sans text-xs font-semibold text-primary-foreground hover:opacity-90 transition-opacity focus-ring"
           >
             <Upload className="h-3.5 w-3.5" />
             Upload CSV / Excel
@@ -166,10 +166,10 @@ export function Dashboard() {
           className="editorial-card border-critical/40 bg-critical/10 px-5 py-4"
           role="alert"
         >
-          <p className="font-mono text-xs font-semibold text-critical">
+          <p className="font-sans text-xs font-semibold text-critical">
             Could not load dashboard metrics: {(kpiErrObj as Error)?.message ?? 'Request failed'}
           </p>
-          <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+          <p className="mt-1 font-sans text-[11px] text-muted-foreground">
             Please refresh the page or try signing in again.
           </p>
         </div>

@@ -87,7 +87,7 @@ export function ProfilePage() {
           <UserCog className="h-6 w-6 text-primary" />
           Edit Profile
         </h1>
-        <p className="mt-1 font-mono text-xs text-muted-foreground">
+        <p className="mt-1 font-sans text-xs text-muted-foreground">
           Update your name, company details, or password.
         </p>
       </div>
@@ -97,13 +97,13 @@ export function ProfilePage() {
         <h2 className="font-serif text-lg font-medium text-foreground">Account Details</h2>
 
         {profileMsg && (
-          <div className="flex items-center gap-2 rounded-[8px] border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 font-mono text-xs text-emerald-600 dark:text-emerald-400">
+          <div className="flex items-center gap-2 rounded-[8px] border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 font-sans text-xs text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>{profileMsg}</span>
           </div>
         )}
         {profileErr && (
-          <div className="rounded-[8px] border border-critical/40 bg-critical/10 px-3 py-2 font-mono text-xs text-critical">
+          <div className="rounded-[8px] border border-critical/40 bg-critical/10 px-3 py-2 font-sans text-xs text-critical">
             {profileErr}
           </div>
         )}
@@ -117,7 +117,7 @@ export function ProfilePage() {
               type="email"
               disabled
               value={user?.email ?? ''}
-              className="w-full rounded-[8px] border border-border bg-muted/60 px-3 py-2 font-mono text-sm text-muted-foreground cursor-not-allowed"
+              className="w-full rounded-[8px] border border-border bg-muted/60 px-3 py-2 font-sans text-sm text-muted-foreground cursor-not-allowed"
             />
           </div>
           <div>
@@ -128,7 +128,7 @@ export function ProfilePage() {
               type="text"
               disabled
               value={user?.role ?? ''}
-              className="w-full rounded-[8px] border border-border bg-muted/60 px-3 py-2 font-mono text-sm capitalize text-muted-foreground cursor-not-allowed"
+              className="w-full rounded-[8px] border border-border bg-muted/60 px-3 py-2 font-sans text-sm capitalize text-muted-foreground cursor-not-allowed"
             />
           </div>
         </div>
@@ -147,7 +147,7 @@ export function ProfilePage() {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             className={cn(
-              'w-full rounded-[8px] border border-input bg-background px-3 py-2 font-mono text-sm text-foreground',
+              'w-full rounded-[8px] border border-input bg-background px-3 py-2 font-sans text-sm text-foreground',
               'focus-ring transition-colors focus:border-primary',
             )}
           />
@@ -167,12 +167,12 @@ export function ProfilePage() {
             value={companyName}
             onChange={(e) => setCompanyName(e.target.value)}
             className={cn(
-              'w-full rounded-[8px] border border-input bg-background px-3 py-2 font-mono text-sm text-foreground',
+              'w-full rounded-[8px] border border-input bg-background px-3 py-2 font-sans text-sm text-foreground',
               'focus-ring transition-colors focus:border-primary disabled:opacity-60 disabled:cursor-not-allowed',
             )}
           />
           {user?.role !== 'admin' && (
-            <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+            <p className="mt-1 font-sans text-[11px] text-muted-foreground">
               Only an account admin can rename the company.
             </p>
           )}
@@ -183,7 +183,7 @@ export function ProfilePage() {
             id="save-profile-btn"
             type="submit"
             disabled={savingProfile}
-            className="inline-flex items-center gap-2 rounded-[8px] bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-opacity focus-ring"
+            className="inline-flex items-center gap-2 rounded-[8px] bg-primary px-4 py-2 font-sans text-xs font-semibold uppercase tracking-wider text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-opacity focus-ring"
           >
             {savingProfile && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             {savingProfile ? 'Saving…' : 'Save Changes'}
@@ -199,13 +199,13 @@ export function ProfilePage() {
         </h2>
 
         {passwordMsg && (
-          <div className="flex items-center gap-2 rounded-[8px] border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 font-mono text-xs text-emerald-600 dark:text-emerald-400">
+          <div className="flex items-center gap-2 rounded-[8px] border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 font-sans text-xs text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>{passwordMsg}</span>
           </div>
         )}
         {passwordErr && (
-          <div className="rounded-[8px] border border-critical/40 bg-critical/10 px-3 py-2 font-mono text-xs text-critical">
+          <div className="rounded-[8px] border border-critical/40 bg-critical/10 px-3 py-2 font-sans text-xs text-critical">
             {passwordErr}
           </div>
         )}
@@ -225,7 +225,7 @@ export function ProfilePage() {
               minLength={6}
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full rounded-[8px] border border-input bg-background px-3 py-2 font-mono text-sm text-foreground focus-ring focus:border-primary"
+              className="w-full rounded-[8px] border border-input bg-background px-3 py-2 font-sans text-sm text-foreground focus-ring focus:border-primary"
             />
           </div>
           <div>
@@ -242,7 +242,7 @@ export function ProfilePage() {
               minLength={8}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full rounded-[8px] border border-input bg-background px-3 py-2 font-mono text-sm text-foreground focus-ring focus:border-primary"
+              className="w-full rounded-[8px] border border-input bg-background px-3 py-2 font-sans text-sm text-foreground focus-ring focus:border-primary"
             />
           </div>
         </div>
@@ -252,7 +252,7 @@ export function ProfilePage() {
             id="change-password-btn"
             type="submit"
             disabled={savingPassword}
-            className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-secondary px-4 py-2 font-mono text-xs font-medium text-foreground hover:bg-secondary/80 disabled:opacity-50 transition-colors focus-ring"
+            className="inline-flex items-center gap-2 rounded-[8px] border border-border bg-secondary px-4 py-2 font-sans text-xs font-medium text-foreground hover:bg-secondary/80 disabled:opacity-50 transition-colors focus-ring"
           >
             {savingPassword && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             {savingPassword ? 'Updating…' : 'Update Password'}

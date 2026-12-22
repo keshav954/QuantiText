@@ -127,7 +127,7 @@ export function LoginPage() {
                   setInfoMsg(null)
                 }}
                 className={cn(
-                  'rounded-[6px] py-1.5 font-mono text-xs font-medium transition-colors focus-ring',
+                  'rounded-[6px] py-1.5 font-sans text-xs font-medium transition-colors focus-ring',
                   mode === 'login' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -145,7 +145,7 @@ export function LoginPage() {
                   setPassword('')
                 }}
                 className={cn(
-                  'rounded-[6px] py-1.5 font-mono text-xs font-medium transition-colors focus-ring',
+                  'rounded-[6px] py-1.5 font-sans text-xs font-medium transition-colors focus-ring',
                   mode === 'signup' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -161,7 +161,7 @@ export function LoginPage() {
                   setError(null)
                   setInfoMsg(null)
                 }}
-                className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground hover:text-foreground focus-ring rounded"
+                className="inline-flex items-center gap-1.5 font-sans text-xs text-muted-foreground hover:text-foreground focus-ring rounded"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 Back to Sign In
@@ -178,7 +178,7 @@ export function LoginPage() {
               className="mb-4 rounded-[8px] border border-healthy/40 bg-healthy/10 px-4 py-3"
               role="status"
             >
-              <p className="font-mono text-xs text-foreground">{infoMsg}</p>
+              <p className="font-sans text-xs text-foreground">{infoMsg}</p>
             </div>
           )}
 
@@ -188,7 +188,7 @@ export function LoginPage() {
               className="mb-4 rounded-[8px] border border-critical/40 bg-critical/10 px-4 py-3"
               role="alert"
             >
-              <p className="font-mono text-xs text-critical">{error}</p>
+              <p className="font-sans text-xs text-critical">{error}</p>
             </div>
           )}
 
@@ -210,7 +210,7 @@ export function LoginPage() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className={cn(
-                      'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-mono text-sm text-foreground',
+                      'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-sans text-sm text-foreground',
                       'focus-ring transition-colors focus:border-primary',
                     )}
                   />
@@ -228,7 +228,7 @@ export function LoginPage() {
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
                     className={cn(
-                      'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-mono text-sm text-foreground',
+                      'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-sans text-sm text-foreground',
                       'focus-ring transition-colors focus:border-primary',
                     )}
                   />
@@ -252,7 +252,7 @@ export function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className={cn(
-                    'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-mono text-sm text-foreground',
+                    'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-sans text-sm text-foreground',
                     'focus-ring transition-colors focus:border-primary',
                   )}
                 />
@@ -277,7 +277,7 @@ export function LoginPage() {
                         setError(null)
                         setInfoMsg(null)
                       }}
-                      className="font-mono text-[11px] text-primary hover:underline focus-ring rounded"
+                      className="font-sans text-[11px] text-primary hover:underline focus-ring rounded"
                     >
                       Forgot password?
                     </button>
@@ -292,7 +292,7 @@ export function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className={cn(
-                      'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-mono text-sm text-foreground pr-10',
+                      'w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-sans text-sm text-foreground pr-10',
                       'focus-ring transition-colors focus:border-primary',
                     )}
                   />
@@ -323,7 +323,7 @@ export function LoginPage() {
                     required
                     value={resetToken}
                     onChange={(e) => setResetToken(e.target.value)}
-                    className="w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-mono text-sm text-foreground focus-ring transition-colors focus:border-primary"
+                    className="w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-sans text-sm text-foreground focus-ring transition-colors focus:border-primary"
                   />
                 </div>
                 <div>
@@ -341,7 +341,7 @@ export function LoginPage() {
                       minLength={8}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      className="w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-mono text-sm text-foreground pr-10 focus-ring transition-colors focus:border-primary"
+                      className="w-full rounded-[8px] border border-input bg-background px-3 py-2.5 font-sans text-sm text-foreground pr-10 focus-ring transition-colors focus:border-primary"
                     />
                     <button
                       type="button"
@@ -361,7 +361,7 @@ export function LoginPage() {
               type="submit"
               disabled={loading}
               className={cn(
-                'w-full rounded-[8px] bg-primary px-4 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-primary-foreground',
+                'w-full rounded-[8px] bg-primary px-4 py-2.5 font-sans text-xs font-semibold uppercase tracking-wider text-primary-foreground',
                 'transition-opacity hover:opacity-90 focus-ring disabled:opacity-50 disabled:cursor-not-allowed',
               )}
             >
@@ -396,7 +396,7 @@ export function LoginPage() {
                     setError(null)
                     setInfoMsg(null)
                   }}
-                  className="font-mono text-[11px] text-muted-foreground hover:text-foreground underline underline-offset-4 focus-ring rounded"
+                  className="font-sans text-[11px] text-muted-foreground hover:text-foreground underline underline-offset-4 focus-ring rounded"
                 >
                   Already have a reset code?
                 </button>

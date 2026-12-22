@@ -218,7 +218,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
           {/* Company / Workspace indicator */}
           <div>
-            <p className="px-2 pb-1.5 font-mono text-[10px] uppercase tracking-wider text-[#B5AEA0]">
+            <p className="px-2 pb-1.5 font-sans text-[10px] uppercase tracking-wider text-[#B5AEA0]">
               Workspace
             </p>
             {companies.length > 1 ? (
@@ -227,7 +227,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                   id="company-switcher"
                   type="button"
                   onClick={() => setShowCompanies(!showCompanies)}
-                  className="flex w-full items-center justify-between gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2 font-mono text-xs text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
+                  className="flex w-full items-center justify-between gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2 font-sans text-xs text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
                   aria-expanded={showCompanies}
                 >
                   <span className="flex items-center gap-2 min-w-0">
@@ -262,7 +262,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                               {company.name}
                             </p>
                             {company.admin_email && (
-                              <p className="font-mono text-[10px] text-[#B5AEA0] truncate">
+                              <p className="font-sans text-[10px] text-[#B5AEA0] truncate">
                                 {company.admin_email}
                               </p>
                             )}
@@ -279,7 +279,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2 font-mono text-xs text-[#F7F4EE]">
+              <div className="flex items-center gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2 font-sans text-xs text-[#F7F4EE]">
                 <Building2 className="h-3.5 w-3.5 text-[#E8A87C] shrink-0" />
                 <span className="truncate">{activeCompanyName}</span>
               </div>
@@ -288,7 +288,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
           {/* Primary Navigation Links */}
           <nav className="space-y-1 flex-1" aria-label="Primary navigation">
-            <p className="px-2 pb-1.5 font-mono text-[10px] uppercase tracking-wider text-[#B5AEA0]">
+            <p className="px-2 pb-1.5 font-sans text-[10px] uppercase tracking-wider text-[#B5AEA0]">
               Menu
             </p>
             {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
@@ -298,7 +298,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                 onClick={handleNavClick}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-2.5 rounded-[8px] px-3 py-2 font-mono text-xs transition-colors focus-ring',
+                    'flex items-center gap-2.5 rounded-[8px] px-3 py-2 font-sans text-xs transition-colors focus-ring',
                     isActive
                       ? 'bg-[#F7F4EE] text-[#15140F] font-semibold'
                       : 'text-[#B5AEA0] hover:text-[#F7F4EE] hover:bg-[#26231B]',
@@ -313,7 +313,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
           {/* Controls: Date Range, Compare, Export / Save to Excel, Theme */}
           <div className="space-y-2 pt-3 border-t border-[#26231B]">
-            <p className="px-2 pb-0.5 font-mono text-[10px] uppercase tracking-wider text-[#B5AEA0]">
+            <p className="px-2 pb-0.5 font-sans text-[10px] uppercase tracking-wider text-[#B5AEA0]">
               Tools &amp; Export
             </p>
 
@@ -326,7 +326,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                   setShowPresets(!showPresets)
                   setShowExport(false)
                 }}
-                className="flex w-full items-center justify-between gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2 font-mono text-xs text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
+                className="flex w-full items-center justify-between gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2 font-sans text-xs text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
                 aria-expanded={showPresets}
               >
                 <span className="flex items-center gap-2">
@@ -348,7 +348,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                       type="button"
                       onClick={() => handlePreset(label, days)}
                       className={cn(
-                        'flex w-full items-center justify-between rounded-[6px] px-2.5 py-1.5 font-mono text-[11px] transition-colors',
+                        'flex w-full items-center justify-between rounded-[6px] px-2.5 py-1.5 font-sans text-[11px] transition-colors',
                         presetLabel === label
                           ? 'bg-[#2C2820] text-[#E8A87C] font-medium'
                           : 'text-[#B5AEA0] hover:text-[#F7F4EE] hover:bg-[#26231B]',
@@ -368,7 +368,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               type="button"
               onClick={toggleCompare}
               className={cn(
-                'flex w-full items-center gap-2 rounded-[8px] border px-2.5 py-2 font-mono text-xs transition-colors focus-ring',
+                'flex w-full items-center gap-2 rounded-[8px] border px-2.5 py-2 font-sans text-xs transition-colors focus-ring',
                 compareActive
                   ? 'border-[#E8A87C] bg-[#E8A87C]/15 text-[#E8A87C]'
                   : 'border-[#3D382E] bg-[#1E1C16] text-[#F7F4EE] hover:border-[#E8A87C]/60',
@@ -389,7 +389,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                   setShowExport(!showExport)
                   setShowPresets(false)
                 }}
-                className="flex w-full items-center justify-between gap-2 rounded-[8px] bg-[#F7F4EE] px-2.5 py-2 font-mono text-xs font-medium text-[#15140F] hover:bg-[#EFE9DD] transition-colors focus-ring disabled:opacity-60"
+                className="flex w-full items-center justify-between gap-2 rounded-[8px] bg-[#F7F4EE] px-2.5 py-2 font-sans text-xs font-medium text-[#15140F] hover:bg-[#EFE9DD] transition-colors focus-ring disabled:opacity-60"
                 aria-expanded={showExport}
               >
                 <span className="flex items-center gap-2">
@@ -409,7 +409,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                       setExporting(true)
                       downloadAllDomainsExcel().finally(() => setExporting(false))
                     }}
-                    className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 font-mono text-[11px] text-[#F7F4EE] hover:bg-[#26231B]"
+                    className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 font-sans text-[11px] text-[#F7F4EE] hover:bg-[#26231B]"
                   >
                     <Download className="h-3 w-3 text-[#E8A87C]" />
                     <span>Save to Excel (.xlsx)</span>
@@ -417,7 +417,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                   <button
                     type="button"
                     onClick={() => void buildSnapshotAndExport('json')}
-                    className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 font-mono text-[11px] text-[#B5AEA0] hover:text-[#F7F4EE] hover:bg-[#26231B]"
+                    className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 font-sans text-[11px] text-[#B5AEA0] hover:text-[#F7F4EE] hover:bg-[#26231B]"
                   >
                     <Download className="h-3 w-3 text-[#E8A87C]" />
                     <span>Export JSON</span>
@@ -425,7 +425,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                   <button
                     type="button"
                     onClick={() => void buildSnapshotAndExport('csv')}
-                    className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 font-mono text-[11px] text-[#B5AEA0] hover:text-[#F7F4EE] hover:bg-[#26231B]"
+                    className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 font-sans text-[11px] text-[#B5AEA0] hover:text-[#F7F4EE] hover:bg-[#26231B]"
                   >
                     <Download className="h-3 w-3 text-[#E8A87C]" />
                     <span>Export CSV</span>
@@ -436,7 +436,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                       setShowExport(false)
                       printDashboardReport()
                     }}
-                    className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 font-mono text-[11px] text-[#B5AEA0] hover:text-[#F7F4EE] hover:bg-[#26231B]"
+                    className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 font-sans text-[11px] text-[#B5AEA0] hover:text-[#F7F4EE] hover:bg-[#26231B]"
                   >
                     <Printer className="h-3 w-3 text-[#E8A87C]" />
                     <span>Print / Save PDF</span>
@@ -450,7 +450,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               id="theme-toggle"
               type="button"
               onClick={toggleTheme}
-              className="flex w-full items-center gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2 font-mono text-xs text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
+              className="flex w-full items-center gap-2 rounded-[8px] border border-[#3D382E] bg-[#1E1C16] px-2.5 py-2 font-sans text-xs text-[#F7F4EE] hover:border-[#E8A87C]/60 transition-colors focus-ring"
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
             >
               {theme === 'dark' ? (
