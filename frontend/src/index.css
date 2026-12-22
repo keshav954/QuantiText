@@ -153,6 +153,46 @@
   .focus-ring {
     @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
   }
+
+  .ambient-grid {
+    background-image:
+      linear-gradient(to right, hsl(var(--foreground) / 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--foreground) / 0.045) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 42%, #000 35%, transparent 100%);
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 42%, #000 35%, transparent 100%);
+  }
+
+  .ambient-dots {
+    background-image: radial-gradient(hsl(var(--primary) / 0.28) 1px, transparent 1px);
+    background-size: 22px 22px;
+    -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 10%, transparent 72%);
+    mask-image: radial-gradient(circle at 50% 45%, #000 10%, transparent 72%);
+  }
+
+  .ambient-orb-primary {
+    background: radial-gradient(circle, hsl(var(--primary) / 0.28) 0%, hsl(var(--primary) / 0.08) 45%, transparent 72%);
+    animation: ambientFloat 16s ease-in-out infinite;
+  }
+
+  .ambient-orb-accent {
+    background: radial-gradient(circle, rgba(232, 168, 124, 0.24) 0%, rgba(232, 168, 124, 0.06) 50%, transparent 72%);
+    animation: ambientFloat 22s ease-in-out infinite reverse;
+  }
+
+  .ambient-orb-healthy {
+    background: radial-gradient(circle, hsl(var(--healthy) / 0.22) 0%, hsl(var(--healthy) / 0.05) 50%, transparent 72%);
+    animation: ambientFloat 20s ease-in-out infinite 3s;
+  }
+}
+
+@keyframes ambientFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -22px, 0) scale(1.06);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

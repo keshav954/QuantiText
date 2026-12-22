@@ -5,6 +5,7 @@
 import { useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { forgotPassword, login, resetPassword, signup } from '@/api/auth'
+import { AmbientBackground } from '@/components/layout/ambient-background'
 import { cn } from '@/lib/utils'
 import { ArrowLeft, Eye, EyeOff, Loader2 } from 'lucide-react'
 
@@ -104,9 +105,14 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <div className="w-full max-w-md animate-fade-in">
-        <div className="editorial-main-card p-8">
+    <div className="relative flex min-h-screen items-center justify-center bg-background p-4 overflow-hidden">
+      <AmbientBackground variant="hero" />
+      <div className="relative z-10 w-full max-w-md animate-fade-in">
+        <div className="editorial-main-card relative overflow-hidden bg-card/85 backdrop-blur-xl p-8">
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/70 to-transparent"
+            aria-hidden="true"
+          />
           {/* Wordmark */}
           <div className="mb-7 text-center">
             <h1 className="font-editorial text-4xl font-semibold tracking-tight text-foreground">

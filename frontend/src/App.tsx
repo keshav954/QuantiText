@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { DateRangeProvider } from '@/store/date-range-context'
+import { AmbientBackground } from '@/components/layout/ambient-background'
 import { Sidebar } from '@/components/layout/sidebar'
 import { TopBar } from '@/components/layout/top-bar'
 import { Dashboard } from '@/pages/dashboard'
@@ -33,12 +34,13 @@ function AppShell() {
 
   return (
     <DateRangeProvider>
-      <div className="min-h-screen flex flex-col bg-background text-foreground">
+      <div className="relative min-h-screen flex flex-col bg-background text-foreground">
+        <AmbientBackground variant="workspace" />
         <TopBar
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen((open) => !open)}
         />
-        <div className="flex flex-1 min-h-0">
+        <div className="relative z-10 flex flex-1 min-h-0">
           <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
           <div className="flex-1 flex flex-col min-w-0">
             <main className="flex-1 w-full">
