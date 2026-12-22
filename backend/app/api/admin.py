@@ -117,9 +117,13 @@ async def confirm_upload(
 
     if result.get("success"):
         try:
-            keys = [k async for k in redis.scan_iter(match=f"kpi:{current_user.org_id}:*")]
-            if keys:
-                await redis.delete(*keys)
+            kpi_keys = [k async for k in redis.scan_iter(match=f"kpi:{current_user.org_id}:*")]
+            chat_keys = [
+                k async for k in redis.scan_iter(match=f"copilot_cache:{current_user.org_id}:*")
+            ]
+            all_keys = [*kpi_keys, *chat_keys]
+            if all_keys:
+                await redis.delete(*all_keys)
         except Exception:
             pass
 

@@ -355,7 +355,16 @@ class OfflineFallbackProvider(LLMProvider):
                     model="offline-heuristic-v2",
                 )
 
-            header_idx = next((idx for idx, line in enumerate(raw_lines) if "|" in line), None)
+            header_idx = next(
+                (
+                    idx - 1
+                    for idx, line in enumerate(raw_lines)
+                    if idx > 0 and set(line) <= {"-", " "} and "-" in line
+                ),
+                None,
+            )
+            if header_idx is None:
+                header_idx = next((idx for idx, line in enumerate(raw_lines) if "|" in line), None)
             if header_idx is None:
                 ans = "The database query executed successfully, but no structured rows were returned."
                 return LLMResponse(
@@ -367,12 +376,16 @@ class OfflineFallbackProvider(LLMProvider):
                     model="offline-heuristic-v2",
                 )
 
-            headers = [h.strip() for h in raw_lines[header_idx].split("|")]
+            header_line = raw_lines[header_idx]
+            has_pipe = "|" in header_line
+            headers = (
+                [h.strip() for h in header_line.split("|")] if has_pipe else [header_line.strip()]
+            )
             # Filter out separator lines (e.g. "----------------------")
             data_rows = [
-                [c.strip() for c in line.split("|")]
+                ([c.strip() for c in line.split("|")] if has_pipe else [line.strip()])
                 for line in raw_lines[header_idx + 1 :]
-                if not line.startswith("-") and "|" in line
+                if not (set(line) <= {"-", " "} and "-" in line) and (not has_pipe or "|" in line)
             ]
 
             q_lower = question_text.lower()

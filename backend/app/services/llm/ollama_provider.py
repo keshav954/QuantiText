@@ -40,26 +40,30 @@ class OllamaProvider(LLMProvider):
 
     @property
     def is_available(self) -> bool:
-        """Check if Ollama server is reachable (fast non-blocking DNS + 60s cache)."""
+        """Check if Ollama server is reachable (fast cached check; skips local DNS on cloud PaaS)."""
         import concurrent.futures
+        import os
         import socket
         import time
         import urllib.parse
 
+        parsed = urllib.parse.urlparse(self._base_url)
+        host = parsed.hostname or "localhost"
+        if os.getenv("RENDER") and host in ("ollama", "localhost", "127.0.0.1"):
+            self._cached_available = False
+            return False
+
         now = time.time()
-        ttl = 10.0 if self._cached_available else 60.0
+        ttl = 15.0 if self._cached_available else 300.0
         if now - self._last_available_check < ttl:
             return self._cached_available
 
         self._last_available_check = now
         try:
-            parsed = urllib.parse.urlparse(self._base_url)
-            host = parsed.hostname or "localhost"
-
             ex = concurrent.futures.ThreadPoolExecutor(max_workers=1)
             try:
                 fut = ex.submit(socket.gethostbyname, host)
-                ip = fut.result(timeout=0.2)
+                ip = fut.result(timeout=0.08)
             except Exception:
                 ip = None
             finally:
@@ -69,7 +73,7 @@ class OllamaProvider(LLMProvider):
                 self._cached_available = False
                 return False
 
-            with httpx.Client(timeout=0.5) as client:
+            with httpx.Client(timeout=0.25) as client:
                 resp = client.get(f"{self._base_url}/api/tags")
                 self._cached_available = resp.status_code == 200
         except Exception:

@@ -27,7 +27,7 @@ class GeminiProvider(LLMProvider):
     def __init__(self) -> None:
         self._model_name = settings.LLM_MODEL
         self._api_key = settings.GEMINI_API_KEY
-        self._llm = None
+        self._llm_cache: dict[tuple, object] = {}
 
     @property
     def provider_name(self) -> str:
@@ -43,7 +43,17 @@ class GeminiProvider(LLMProvider):
         max_tokens: int = 2048,
         task_type: TaskType = TaskType.GENERAL,
     ):
-        """Lazy-init the LangChain Gemini LLM with bounded timeout and fast chat settings."""
+        """Lazy-init and cache the LangChain Gemini LLM with fast interactive timeouts."""
+        model_lower = (self._model_name or "").lower()
+        disable_thinking = (
+            "flash" in model_lower
+            and "lite" not in model_lower
+            and task_type in (TaskType.SQL_GENERATION, TaskType.TEXT_EXPLANATION, TaskType.GENERAL)
+        )
+        cache_key = (round(temperature, 3), max_tokens, disable_thinking)
+        if cache_key in self._llm_cache:
+            return self._llm_cache[cache_key]
+
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         kwargs: dict = {
@@ -51,19 +61,15 @@ class GeminiProvider(LLMProvider):
             "google_api_key": self._api_key,
             "temperature": temperature,
             "max_output_tokens": max_tokens,
-            "timeout": 15.0,
-            "max_retries": 1,
+            "timeout": 9.0,
+            "max_retries": 0,
         }
-        model_lower = (self._model_name or "").lower()
-        # Disable extended reasoning on flash models for interactive NL2SQL/chat latency
-        if (
-            "flash" in model_lower
-            and "lite" not in model_lower
-            and task_type in (TaskType.SQL_GENERATION, TaskType.TEXT_EXPLANATION, TaskType.GENERAL)
-        ):
+        if disable_thinking:
             kwargs["thinking_budget"] = 0
 
-        return ChatGoogleGenerativeAI(**kwargs)
+        llm = ChatGoogleGenerativeAI(**kwargs)
+        self._llm_cache[cache_key] = llm
+        return llm
 
     def _build_messages(
         self,

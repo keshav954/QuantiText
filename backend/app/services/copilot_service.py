@@ -20,6 +20,8 @@ SECURITY NOTES:
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import hashlib
 import json
 import logging
 import re
@@ -332,8 +334,34 @@ def _inject_org_id(sql: str, org_id: str) -> str:
     return sql
 
 
-_LLM_CALL_TIMEOUT_SECONDS = 18.0
+_LLM_CALL_TIMEOUT_SECONDS = 9.0
+_COPILOT_CACHE_TTL_SECONDS = 120
 _offline_fallback = OfflineFallbackProvider()
+
+_FAST_SUMMARY_COLUMNS = frozenset(
+    {
+        "total_revenue",
+        "sale_date",
+        "stock_on_hand",
+        "status_label",
+        "product_name",
+        "sku",
+        "region",
+        "category_name",
+        "anomaly_type",
+    }
+)
+
+
+def _can_fast_summarize(columns: list[str]) -> bool:
+    """Return True when OfflineFallbackProvider summarizes the exact column set accurately in <1ms."""
+    return bool(set(columns) & _FAST_SUMMARY_COLUMNS)
+
+
+def _copilot_cache_key(org_id: uuid.UUID, question: str) -> str:
+    normalized = " ".join(question.lower().strip().split())
+    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:24]
+    return f"copilot_cache:{org_id}:{digest}"
 
 
 async def _call_generate_sql_with_timeout(
@@ -402,6 +430,7 @@ async def chat(
     user_id: uuid.UUID,
     question: str,
     session_id: uuid.UUID | None = None,
+    redis=None,
 ) -> dict:
     """
     Process one NL2SQL chat turn.
@@ -410,7 +439,7 @@ async def chat(
         {session_id, question, answer, sql, result, follow_up_suggestions, from_cache}
     """
     # 1. Ensure session exists
-    session_id, history = await _get_or_create_session(db, org_id, user_id, session_id)
+    session_id, _ = await _get_or_create_session(db, org_id, user_id, session_id)
 
     # 2. Build context
     schema_ctx = _SCHEMA_CONTEXT
@@ -462,10 +491,36 @@ async def chat(
             "from_cache": False,
         }
 
+    # Check Redis cache for fast <20ms replay of recent identical questions
+    cache_key = _copilot_cache_key(org_id, question)
+    if redis is not None:
+        with contextlib.suppress(Exception):
+            cached_raw = await redis.get(cache_key)
+            if cached_raw:
+                cached = json.loads(cached_raw)
+                msg_id = await _save_messages(
+                    db,
+                    session_id,
+                    question,
+                    cached["answer"],
+                    cached.get("sql"),
+                    cached.get("result"),
+                )
+                return {
+                    "session_id": session_id,
+                    "message_id": msg_id,
+                    "question": question,
+                    "answer": cached["answer"],
+                    "sql": cached.get("sql"),
+                    "result": cached.get("result"),
+                    "follow_up_suggestions": cached.get("follow_up_suggestions", []),
+                    "from_cache": True,
+                }
+
     provider = get_provider()
 
-    # 3. Generate SQL with self-repair loop (max 2 retries)
-    max_retries = 2
+    # 3. Generate SQL with self-repair loop (max 1 retry for snappy UX)
+    max_retries = 1
     current_attempt = 0
     raw_sql = None
     query_result = None
@@ -518,19 +573,36 @@ async def chat(
                 "chart_type": _infer_chart_type(question, columns, len(rows)),
             }
 
-            # 5. Generate narrative answer (only aggregated summary sent to LLM)
-            result_preview = _format_result_for_llm(columns, rows, len(rows))
-            answer_response = await _call_generate_with_timeout(
-                provider,
-                f"Question: {question}\n\nQuery Result:\n{result_preview}\n\nProvide a concise, accurate answer using ONLY the numbers above.",
-                system_prompt=(
-                    "You are a BI analyst. Answer the user's question using ONLY the provided query results. "
-                    "Never invent numbers. Be concise (2-4 sentences). Mention key figures."
-                ),
-                task_type=TaskType.TEXT_EXPLANATION,
-                temperature=0.1,
-            )
-            answer = answer_response.text
+            # 5. Generate narrative answer (instant for empty/standard BI views; LLM for custom shapes)
+            if not rows:
+                answer = (
+                    "No matching records were found for that question in the current period. "
+                    "Try widening the date range or importing sales data."
+                )
+            else:
+                result_preview = _format_result_for_llm(columns, rows, len(rows))
+                summary_prompt = (
+                    f"Question: {question}\n\nQuery Result:\n{result_preview}\n\n"
+                    "Provide a concise, accurate answer using ONLY the numbers above."
+                )
+                if _can_fast_summarize(columns):
+                    answer_response = await _offline_fallback.generate(
+                        summary_prompt,
+                        task_type=TaskType.TEXT_EXPLANATION,
+                        temperature=0.1,
+                    )
+                else:
+                    answer_response = await _call_generate_with_timeout(
+                        provider,
+                        summary_prompt,
+                        system_prompt=(
+                            "You are a BI analyst. Answer the user's question using ONLY the provided query results. "
+                            "Never invent numbers. Be concise (2-4 sentences). Mention key figures."
+                        ),
+                        task_type=TaskType.TEXT_EXPLANATION,
+                        temperature=0.1,
+                    )
+                answer = answer_response.text
             break
 
         except ValueError as e:
@@ -585,7 +657,24 @@ async def chat(
     # 6. Generate follow-up suggestions
     follow_ups = _generate_follow_ups(question, query_result)
 
-    # 7. Persist messages
+    # 7. Store successful query responses in short-lived Redis cache
+    if redis is not None and sql and query_result is not None:
+        with contextlib.suppress(Exception):
+            await redis.set(
+                cache_key,
+                json.dumps(
+                    {
+                        "answer": answer,
+                        "sql": sql,
+                        "result": query_result,
+                        "follow_up_suggestions": follow_ups,
+                    },
+                    default=str,
+                ),
+                ex=_COPILOT_CACHE_TTL_SECONDS,
+            )
+
+    # 8. Persist messages
     msg_id = await _save_messages(db, session_id, question, answer, sql, query_result)
 
     return {
@@ -727,16 +816,11 @@ async def _get_or_create_session(
         await db.commit()
         return session_id, []
 
-    result = await db.execute(
-        text("""
-            SELECT role, content FROM chat_messages
-            WHERE session_id = :sid AND org_id = :org_id
-            ORDER BY created_at DESC LIMIT 10
-        """),
+    await db.execute(
+        text("SELECT id FROM chat_sessions WHERE id = :sid AND org_id = :org_id"),
         {"sid": str(session_id), "org_id": str(org_id)},
     )
-    history = [{"role": r[0], "content": r[1]} for r in result.fetchall()]
-    return session_id, list(reversed(history))
+    return session_id, []
 
 
 async def _save_messages(

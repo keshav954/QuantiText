@@ -281,3 +281,125 @@ async def test_copilot_sql_fallback_on_provider_error():
     )
     assert resp.provider == "offline_fallback"
     assert "SELECT" in resp.text.upper()
+
+
+@pytest.mark.asyncio
+async def test_copilot_cache_hit_skips_llm_and_sets_from_cache():
+    """Cached chat query in Redis returns instantly with from_cache=True without calling LLM."""
+    import json
+    import uuid
+    from unittest.mock import AsyncMock, patch
+
+    from app.services import copilot_service
+
+    org_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    session_id = uuid.uuid4()
+
+    cached_payload = json.dumps(
+        {
+            "answer": "Total revenue was $5,000.00.",
+            "sql": f"SELECT SUM(total_revenue) FROM v_kpi_daily WHERE org_id = '{org_id}'",
+            "result": {"columns": ["total_revenue"], "rows": [[5000]], "row_count": 1},
+            "follow_up_suggestions": [],
+        }
+    )
+
+    fake_redis = AsyncMock()
+    fake_redis.get = AsyncMock(return_value=cached_payload)
+    fake_db = AsyncMock()
+    fake_readonly_db = AsyncMock()
+
+    with (
+        patch.object(
+            copilot_service,
+            "_get_or_create_session",
+            new=AsyncMock(return_value=(session_id, [])),
+        ),
+        patch.object(
+            copilot_service,
+            "_save_messages",
+            new=AsyncMock(return_value=uuid.uuid4()),
+        ),
+        patch.object(
+            copilot_service, "get_provider", side_effect=AssertionError("LLM must not run")
+        ),
+    ):
+        resp = await copilot_service.chat(
+            fake_db,
+            fake_readonly_db,
+            org_id=org_id,
+            user_id=user_id,
+            question="What is total revenue?",
+            redis=fake_redis,
+        )
+
+    assert resp["from_cache"] is True
+    assert resp["answer"] == "Total revenue was $5,000.00."
+    fake_readonly_db.execute.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_copilot_fast_summarize_and_empty_rows_skip_second_llm_call():
+    """Standard BI columns and empty rowsets skip the redundant 2nd LLM round-trip."""
+    import uuid
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from app.services import copilot_service
+    from app.services.llm.base import LLMResponse
+
+    org_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    session_id = uuid.uuid4()
+
+    fake_provider = MagicMock()
+    fake_provider.provider_name = "gemini"
+    fake_provider.generate_sql = AsyncMock(
+        return_value=LLMResponse(
+            text=f"SELECT SUM(total_revenue) AS total_revenue FROM v_kpi_daily WHERE org_id = '{org_id}'",
+            provider="gemini",
+            model="gemini-flash",
+        )
+    )
+    fake_provider.generate = AsyncMock(side_effect=AssertionError("2nd LLM call should be skipped"))
+
+    mock_result = MagicMock()
+    mock_result.keys.return_value = ["total_revenue"]
+    mock_result.fetchmany.return_value = [(4200.0,)]
+
+    fake_readonly_db = AsyncMock()
+    fake_readonly_db.execute = AsyncMock(return_value=mock_result)
+
+    with (
+        patch.object(
+            copilot_service,
+            "_get_or_create_session",
+            new=AsyncMock(return_value=(session_id, [])),
+        ),
+        patch.object(
+            copilot_service,
+            "_save_messages",
+            new=AsyncMock(return_value=uuid.uuid4()),
+        ),
+        patch.object(copilot_service, "get_provider", return_value=fake_provider),
+    ):
+        resp = await copilot_service.chat(
+            AsyncMock(),
+            fake_readonly_db,
+            org_id=org_id,
+            user_id=user_id,
+            question="Total revenue?",
+        )
+
+    assert "4,200.00" in resp["answer"]
+    fake_provider.generate.assert_not_called()
+
+
+def test_ollama_provider_skips_local_probe_on_render(monkeypatch):
+    """On Render, default localhost/ollama URLs return unavailable immediately without blocking."""
+    from app.services.llm.ollama_provider import OllamaProvider
+
+    monkeypatch.setenv("RENDER", "true")
+    p = OllamaProvider()
+    p._base_url = "http://ollama:11434"
+    assert p.is_available is False

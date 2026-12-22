@@ -13,7 +13,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db, get_readonly_db, require_role
+from app.api.deps import get_current_user, get_db, get_readonly_db, get_redis, require_role
 from app.core.audit import get_client_ip, log_audit
 from app.models.user import User
 from app.schemas.copilot import (
@@ -39,6 +39,7 @@ async def chat(
     request: Request,
     db: AsyncSession = Depends(get_db),
     readonly_db: AsyncSession = Depends(get_readonly_db),
+    redis=Depends(get_redis),
     current_user: User = Depends(get_current_user),
 ) -> ChatResponse:
     """
@@ -55,6 +56,7 @@ async def chat(
         user_id=current_user.id,
         question=body.question,
         session_id=body.session_id,
+        redis=redis,
     )
     await log_audit(
         db,
