@@ -358,3 +358,79 @@ async def test_update_me_profile_success(async_client):
         assert data["org_name"] == "Updated Company"
     finally:
         _test_app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.asyncio
+async def test_forgot_password_returns_generic_message(async_client):
+    """POST /auth/forgot-password never leaks account existence and supports SMTP check."""
+    fake_user = _make_fake_user(role="admin")
+    with (
+        patch("app.api.auth.auth_service") as mock_svc,
+        patch("app.api.auth.log_audit", new_callable=AsyncMock),
+    ):
+        mock_svc.initiate_password_reset = AsyncMock(return_value=(fake_user, True, None))
+        resp = await async_client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": "user@example.com"},
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["email_configured"] is True
+    assert body["dev_reset_token"] is None
+
+
+@pytest.mark.asyncio
+async def test_reset_password_service_single_use_and_rejection():
+    """complete_password_reset accepts valid single-use Redis token and rejects reuse."""
+    from app.core.exceptions import ForbiddenError
+    from app.core.security import create_password_reset_token, verify_password
+    from app.services import auth_service
+
+    fake_user = _make_fake_user(role="admin")
+    jti = "testjti123456"
+    token = create_password_reset_token(str(fake_user.id), jti, expires_minutes=15)
+
+    redis_store = {f"pwd_reset:{jti}": str(fake_user.id)}
+    fake_redis = AsyncMock()
+    fake_redis.get = AsyncMock(side_effect=lambda k: redis_store.get(k))
+    fake_redis.delete = AsyncMock(side_effect=lambda k: redis_store.pop(k, None))
+
+    fake_db = AsyncMock()
+    fake_db.commit = AsyncMock()
+
+    with patch("app.services.auth_service.get_user_by_id", new=AsyncMock(return_value=fake_user)):
+        user = await auth_service.complete_password_reset(
+            fake_db,
+            fake_redis,
+            token=token,
+            new_password="new_secure_password_99",
+        )
+        assert verify_password("new_secure_password_99", user.hashed_password)
+        assert f"pwd_reset:{jti}" not in redis_store
+
+        with pytest.raises(ForbiddenError):
+            await auth_service.complete_password_reset(
+                fake_db,
+                fake_redis,
+                token=token,
+                new_password="another_password_99",
+            )
+
+
+@pytest.mark.asyncio
+async def test_reset_password_endpoint_success(async_client):
+    """POST /auth/reset-password completes reset and returns 200."""
+    fake_user = _make_fake_user(role="admin")
+    with (
+        patch("app.api.auth.auth_service") as mock_svc,
+        patch("app.api.auth.excel_log_service") as mock_excel,
+        patch("app.api.auth.log_audit", new_callable=AsyncMock),
+    ):
+        mock_svc.complete_password_reset = AsyncMock(return_value=fake_user)
+        mock_excel.record_customer_visit = AsyncMock(return_value=None)
+        resp = await async_client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": "signed.reset.token.value", "new_password": "newpassword123"},
+        )
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "password_reset"}

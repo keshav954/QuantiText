@@ -5,16 +5,29 @@ Business logic only — no HTTP concerns.
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import smtplib
 import uuid
+from email.message import EmailMessage
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import (
+    create_access_token,
+    create_password_reset_token,
+    decode_password_reset_token,
+    hash_password,
+    verify_password,
+)
 from app.models.org import Org
 from app.models.user import User
+
+log = logging.getLogger(__name__)
+RESET_TOKEN_TTL_SECONDS = 900
 
 
 async def authenticate_user(
@@ -252,3 +265,107 @@ async def switch_company_token(
 
     target_user = next((u for u in candidates if u.role == "admin"), candidates[0])
     return build_token_for_user(target_user), target_user
+
+
+def is_smtp_configured() -> bool:
+    """Return True when SMTP credentials are configured for outgoing emails."""
+    return bool(
+        settings.SMTP_HOST.strip() and settings.SMTP_USER.strip() and settings.SMTP_PASSWORD.strip()
+    )
+
+
+def _send_email_sync(*, to_email: str, subject: str, body: str) -> None:
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = settings.SMTP_FROM.strip() or settings.SMTP_USER.strip()
+    msg["To"] = to_email
+    msg.set_content(body)
+
+    host = settings.SMTP_HOST.strip()
+    port = settings.SMTP_PORT
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=15) as server:
+            server.login(settings.SMTP_USER.strip(), settings.SMTP_PASSWORD)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(host, port, timeout=15) as server:
+            server.starttls()
+            server.login(settings.SMTP_USER.strip(), settings.SMTP_PASSWORD)
+            server.send_message(msg)
+
+
+async def initiate_password_reset(
+    db: AsyncSession,
+    redis,
+    *,
+    email: str,
+) -> tuple[User | None, bool, str | None]:
+    """
+    Create a single-use password-reset token and send via SMTP when configured.
+    Returns (user_if_found, smtp_configured, dev_token_only_when_debug).
+    """
+    normalized = email.strip().lower()
+    result = await db.execute(select(User).where(func.lower(User.email) == normalized))
+    user = result.scalar_one_or_none()
+    smtp_ready = is_smtp_configured()
+
+    if not user or not user.is_active:
+        return None, smtp_ready, None
+
+    jti = uuid.uuid4().hex
+    token = create_password_reset_token(str(user.id), jti, expires_minutes=15)
+    await redis.set(f"pwd_reset:{jti}", str(user.id), ex=RESET_TOKEN_TTL_SECONDS)
+
+    reset_url = f"{settings.APP_BASE_URL.rstrip('/')}/login?reset_token={token}"
+    if smtp_ready:
+        body = (
+            f"Hi {user.full_name},\n\n"
+            f"Use this link to reset your QuantiText password (valid for 15 minutes):\n\n"
+            f"{reset_url}\n\n"
+            f"Or paste this reset code:\n{token}\n\n"
+            "If you did not request a password reset, you can ignore this email.\n"
+        )
+        await asyncio.to_thread(
+            _send_email_sync,
+            to_email=user.email,
+            subject="Reset your QuantiText password",
+            body=body,
+        )
+        return user, True, None
+
+    if settings.DEBUG:
+        log.info("Password reset requested for %s (dev reset link: %s)", user.email, reset_url)
+        return user, False, token
+
+    log.warning("Password reset requested for %s, but SMTP is not configured.", user.email)
+    return user, False, None
+
+
+async def complete_password_reset(
+    db: AsyncSession,
+    redis,
+    *,
+    token: str,
+    new_password: str,
+) -> User:
+    """Validate a single-use password reset token and update the user's password."""
+    payload = decode_password_reset_token(token.strip())
+    if not payload:
+        raise ForbiddenError("Reset link is invalid or has expired")
+
+    jti = str(payload["jti"])
+    sub = str(payload["sub"])
+    redis_key = f"pwd_reset:{jti}"
+    stored_uid = await redis.get(redis_key)
+    if not stored_uid or str(stored_uid) != sub:
+        raise ForbiddenError("Reset link has already been used or expired")
+
+    user = await get_user_by_id(db, uuid.UUID(sub))
+    if not user.is_active:
+        raise ForbiddenError("Account is deactivated")
+
+    user.hashed_password = hash_password(new_password)
+    db.add(user)
+    await db.commit()
+    await redis.delete(redis_key)
+    return user

@@ -6,7 +6,13 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db, get_optional_current_user, require_role
+from app.api.deps import (
+    get_current_user,
+    get_db,
+    get_optional_current_user,
+    get_redis,
+    require_role,
+)
 from app.core.audit import get_client_ip, log_audit
 from app.core.config import settings
 from app.core.exceptions import ForbiddenError
@@ -14,9 +20,12 @@ from app.models.user import User
 from app.schemas.auth import (
     ChangePasswordRequest,
     CompanyOption,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
     LoginRequest,
     ProfileUpdateRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     SignupRequest,
     SwitchCompanyRequest,
     TokenResponse,
@@ -392,6 +401,84 @@ async def change_password(
     )
 
     return {"status": "password_changed"}
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse)
+async def forgot_password(
+    body: ForgotPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    redis=Depends(get_redis),
+) -> ForgotPasswordResponse:
+    """
+    Initiate a 15-minute password reset without revealing whether the email exists.
+    Sends an email when SMTP is configured.
+    """
+    user, smtp_ready, dev_token = await auth_service.initiate_password_reset(
+        db,
+        redis,
+        email=body.email,
+    )
+    if user:
+        await log_audit(
+            db,
+            action="forgot_password",
+            resource="user",
+            resource_id=str(user.id),
+            user_id=user.id,
+            org_id=user.org_id,
+            details={"email": user.email, "email_configured": smtp_ready},
+            ip_address=get_client_ip(request),
+        )
+
+    message = (
+        "If an account exists for that email, a password reset link has been sent."
+        if smtp_ready or dev_token
+        else "Email sending is not set up on this server yet. Ask your administrator or configure SMTP settings (SMTP_HOST, SMTP_USER, SMTP_PASSWORD)."
+    )
+    return ForgotPasswordResponse(
+        message=message,
+        email_configured=smtp_ready,
+        dev_reset_token=dev_token,
+    )
+
+
+@router.post("/reset-password", status_code=200)
+async def reset_password(
+    body: ResetPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    redis=Depends(get_redis),
+) -> dict:
+    """Complete a password reset using a single-use reset token."""
+    user = await auth_service.complete_password_reset(
+        db,
+        redis,
+        token=body.token,
+        new_password=body.new_password,
+    )
+    ip_addr = get_client_ip(request)
+    await log_audit(
+        db,
+        action="reset_password",
+        resource="user",
+        resource_id=str(user.id),
+        user_id=user.id,
+        org_id=user.org_id,
+        details={"email": user.email},
+        ip_address=ip_addr,
+    )
+    await excel_log_service.record_customer_visit(
+        event_type="reset_password",
+        user_id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        role=user.role,
+        page_path="/login",
+        ip_address=ip_addr,
+        user_agent=(request.headers.get("user-agent") or "")[:300],
+    )
+    return {"status": "password_reset"}
 
 
 @router.post("/visit", status_code=202)

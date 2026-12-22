@@ -6,6 +6,7 @@ Never hardcode secrets. Copy .env.example to .env for local development.
 from __future__ import annotations
 
 import logging
+import os
 import sys
 
 from pydantic import model_validator
@@ -79,6 +80,14 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60  # 1 hour
     ALGORITHM: str = "HS256"
 
+    # ── Email / Password Reset (optional SMTP) ───────────
+    APP_BASE_URL: str = ""
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+
     # ── LLM Provider ─────────────────────────────────────
     LLM_PROVIDER: str = "auto"  # ollama | gemini | auto
     GEMINI_API_KEY: str = ""
@@ -117,6 +126,11 @@ class Settings(BaseSettings):
             self.DB_READONLY_URL = self.DATABASE_URL
         else:
             self.DB_READONLY_URL = _normalize_db_url(self.DB_READONLY_URL, "asyncpg")
+
+        if not self.APP_BASE_URL.strip():
+            self.APP_BASE_URL = (
+                os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/") or "http://localhost:5173"
+            )
 
         return self
 

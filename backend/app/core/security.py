@@ -63,3 +63,23 @@ def decode_access_token(token: str) -> dict | None:
         return payload
     except JWTError:
         return None
+
+
+def create_password_reset_token(user_id: str, jti: str, expires_minutes: int = 15) -> str:
+    """Create a short-lived signed JWT strictly scoped to password reset."""
+    expire = datetime.now(UTC) + timedelta(minutes=expires_minutes)
+    return jwt.encode(
+        {"sub": user_id, "jti": jti, "purpose": "password_reset", "exp": expire},
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+
+
+def decode_password_reset_token(token: str) -> dict | None:
+    """Validate a password-reset JWT and verify its explicit purpose claim."""
+    payload = decode_access_token(token)
+    if not payload or payload.get("purpose") != "password_reset":
+        return None
+    if not payload.get("sub") or not payload.get("jti"):
+        return None
+    return payload

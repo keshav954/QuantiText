@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { changePassword, getToken, logout, signup, switchCompany, trackVisit, updateProfile } from '@/api/auth'
+import { changePassword, forgotPassword, getToken, logout, resetPassword, signup, switchCompany, trackVisit, updateProfile } from '@/api/auth'
 import { resolveApiBase } from '@/api/client'
 
 // Mock localStorage
@@ -156,6 +156,29 @@ describe('API Client', () => {
     await changePassword('oldpass1', 'newpass123')
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/auth/change-password',
+      expect.objectContaining({ method: 'POST' }),
+    )
+    vi.unstubAllGlobals()
+  })
+
+  it('forgotPassword and resetPassword call expected auth endpoints', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ message: 'Sent', email_configured: true }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await forgotPassword('user@example.com')
+    expect(res.email_configured).toBe(true)
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/auth/forgot-password',
+      expect.objectContaining({ method: 'POST' }),
+    )
+
+    await resetPassword('reset-token-12345', 'newpassword123')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/auth/reset-password',
       expect.objectContaining({ method: 'POST' }),
     )
     vi.unstubAllGlobals()

@@ -91,6 +91,26 @@ export async function changePassword(
   })
 }
 
+export interface ForgotPasswordResponse {
+  message: string
+  email_configured: boolean
+  dev_reset_token?: string | null
+}
+
+export async function forgotPassword(email: string): Promise<ForgotPasswordResponse> {
+  return api.post<ForgotPasswordResponse>('/auth/forgot-password', { email })
+}
+
+export async function resetPassword(
+  token: string,
+  newPassword: string,
+): Promise<{ status: string }> {
+  return api.post<{ status: string }>('/auth/reset-password', {
+    token,
+    new_password: newPassword,
+  })
+}
+
 export function getToken(): string | null {
   return localStorage.getItem('quantitext-token')
 }

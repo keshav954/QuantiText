@@ -102,3 +102,24 @@ class ProfileUpdateRequest(BaseModel):
 
     full_name: str | None = Field(default=None, min_length=1, max_length=255)
     company_name: str | None = Field(default=None, min_length=1, max_length=255)
+
+
+class ForgotPasswordRequest(BaseModel):
+    """Request body to initiate a password reset."""
+
+    email: str = Field(..., min_length=3, max_length=320)
+
+
+class ForgotPasswordResponse(BaseModel):
+    """Response for forgot-password request (never leaks account existence)."""
+
+    message: str
+    email_configured: bool
+    dev_reset_token: str | None = None
+
+
+class ResetPasswordRequest(BaseModel):
+    """Complete password reset using a valid reset token."""
+
+    token: str = Field(..., min_length=10, max_length=2048)
+    new_password: str = Field(..., min_length=8, max_length=128)
